@@ -572,3 +572,29 @@ body.private .money { filter: blur(7px); transition: filter .2s; }
 .gchip small { font-size: 11px; color: var(--muted); font-weight: 600; }
 .rank-tight { gap: 10px; }
 .rank-tight .am small { display: inline; margin-left: 2px; }
+
+/* ---------- budget rings ---------- */
+.ring-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 720px) { .ring-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.ring-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 6px 10px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); min-width: 0; text-align: center; }
+.ring-tile:active { background: var(--surface-2); }
+.ring { position: relative; display: block; width: 68px; height: 68px; flex: none; }
+.ring svg { width: 100%; height: 100%; display: block; }
+.ring-mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
+.ring-mid .ri { font-size: 15px; }
+.ring-mid b { font-size: 12.5px; font-weight: 800; }
+.rt-name { font-size: 12px; font-weight: 700; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rt-amt { font-size: 11.5px; white-space: nowrap; }
+.rt-amt b { font-weight: 800; }
+.rt-amt small { color: var(--muted); font-weight: 600; }
+.cb-head { display: flex; align-items: center; gap: 14px; margin: 4px 0 12px; }
+.cb-head .ring { width: 84px; height: 84px; }
+.cb-head .ring-mid b { font-size: 15px; }
+.cb-spent { font-size: 26px; font-weight: 800; letter-spacing: -.02em; }
+.cb-main .faint { font-size: 12.5px; }
+.cb-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cb-stats > div { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.cb-stats span { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.cb-stats b { font-size: 15px; font-weight: 800; }
+.warn-t { color: var(--warn); }
+.ring-mid b { font-size: 14px; }
