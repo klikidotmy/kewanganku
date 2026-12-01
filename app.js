@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '2.9.0';
+  const VERSION = '2.9.1';
   const LS = { cfg: 'kk_cfg', data: 'kk_data', queue: 'kk_queue', ui: 'kk_ui' };
   const EXP_GROUPS = [
     ['Fixed', '🏛️'], ['Household', '🏠'], ['Telco', '📱'], ['Transport', '🚗'],
@@ -1383,7 +1383,7 @@
       ['Perlu semak', items.filter((it) => it.include && it.conf === 'semak' && it.sel !== 'skip'), 'Cadangan terbaik app. Tukar kalau salah.'],
       ['Dah ada dalam app', items.filter((it) => it.dup), 'Jumlah dan tarikh sama dengan transaksi sedia ada, jadi tak ditanda.'],
       ['Auto', items.filter((it) => it.include && it.conf !== 'semak' && it.sel !== 'skip' && !it.dup), 'Ikut peraturan atau rekod lepas.'],
-      ['Tak direkod', items.filter((it) => !it.include && !it.dup), 'Contoh: bayaran kad yang dah direkod dari Maybank.']
+      ['Tak direkod', items.filter((it) => !it.include && !it.dup), 'Contoh: bayaran kad yang dah direkod dari Maybank, atau caj yang dibatalkan oleh refund.']
     ];
     const seen = new Set();
     const groupHtml = groups.map(([label, list, hint]) => {
