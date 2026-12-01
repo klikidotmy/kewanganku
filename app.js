@@ -8,8 +8,8 @@
     ['Fixed', '🏛️'], ['Household', '🏠'], ['Telco', '📱'], ['Transport', '🚗'],
     ['Family', '👨‍👩‍👦'], ['Lifestyle', '🍟'], ['Savings', '💰'], ['One Time', '🎯']
   ];
-  const ACC_GROUPS = [['debit', 'Debit'], ['credit', 'Kredit & PayLater'], ['borrowed', 'Pinjaman'], ['invest', 'Pelaburan']];
-  const ACC_TYPES = { bank: 'Bank', ewallet: 'E-wallet', cash: 'Tunai', card: 'Kad kredit', bnpl: 'PayLater', loan: 'Pinjaman', invest: 'Pelaburan' };
+  const ACC_GROUPS = [['debit', 'Debit'], ['credit', 'Kredit & PayLater'], ['borrowed', 'Loan'], ['invest', 'Pelaburan']];
+  const ACC_TYPES = { bank: 'Bank', ewallet: 'E-wallet', cash: 'Tunai', card: 'Credit card', bnpl: 'PayLater', loan: 'Loan', invest: 'Pelaburan' };
   const MONTHS = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
   const MON_S = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
   const DAYS = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
@@ -209,15 +209,15 @@
   function partPay(c) { return isOn(c.partial) && commitKind(c) !== 'income' && num(c.amount) > 0; }
   function commitStatus(x, m) {
     if (x.partial) return { k: 'partial', label: `Dah bayar ${fmt(x.paid)}` };
-    if (x.tx) return { k: 'paid', label: `Selesai ${dayLabel(String(x.tx.date)).split(', ')[1]}` };
-    if (x.amount === 0) return { k: 'paid', label: 'Tiada hutang' };
+    if (x.tx) return { k: 'paid', label: `Settle ${dayLabel(String(x.tx.date)).split(', ')[1]}` };
+    if (x.amount === 0) return { k: 'paid', label: 'Takde hutang' };
     const cur = todayStr().slice(0, 7);
     const due = num(x.c.due_day);
-    if (m < cur) return { k: 'overdue', label: 'Belum direkod' };
-    if (m > cur) return { k: 'upcoming', label: due ? `${due} hb` : 'Tiada tarikh' };
-    if (!due) return { k: 'nodate', label: 'Tiada tarikh' };
+    if (m < cur) return { k: 'overdue', label: 'Belum rekod' };
+    if (m > cur) return { k: 'upcoming', label: due ? `${due} hb` : 'Takde tarikh' };
+    if (!due) return { k: 'nodate', label: 'Takde tarikh' };
     const day = Number(todayStr().slice(8, 10));
-    if (due < day) return { k: 'overdue', label: commitKind(x.c) === 'income' ? 'Belum direkod' : `Lewat ${day - due} hari` };
+    if (due < day) return { k: 'overdue', label: commitKind(x.c) === 'income' ? 'Belum rekod' : `Lambat ${day - due} hari` };
     if (due === day) return { k: 'today', label: 'Hari ni' };
     return { k: 'upcoming', label: due - day === 1 ? 'Esok' : `${due - day} hari lagi` };
   }
@@ -309,12 +309,12 @@
     const el = $('#syncState');
     if (!el) return;
     el.className = 'sync-state';
-    let label = lastSync ? `Dikemas kini ${lastSync}` : 'Sync';
+    let label = lastSync ? `Updated ${lastSync}` : 'Sync';
     if (cfg && cfg.demo) label = 'Demo';
     else if (syncing) { label = 'Sync...'; el.classList.add('pending'); }
-    else if (!navigator.onLine) { label = queue.length ? `${queue.length} menunggu` : 'Offline'; el.classList.add('pending'); }
-    else if (syncError) { label = 'Gagal sync'; el.classList.add('error'); }
-    else if (queue.length) { label = `${queue.length} menunggu`; el.classList.add('pending'); }
+    else if (!navigator.onLine) { label = queue.length ? `${queue.length} tunggu sync` : 'Offline'; el.classList.add('pending'); }
+    else if (syncError) { label = 'Sync fail'; el.classList.add('error'); }
+    else if (queue.length) { label = `${queue.length} tunggu sync`; el.classList.add('pending'); }
     el.innerHTML = `<span class="dot"></span>${label}`;
     el.title = syncError || '';
   }
@@ -322,7 +322,7 @@
   /* ---------- views ---------- */
   const GROUP_COLORS = { Fixed: '#4D8BFF', Household: '#45C987', Telco: '#A78BFA', Transport: '#F2B14C', Family: '#F2696D', Lifestyle: '#2EC4D6', Savings: '#9AA4B8', 'One Time': '#F08A50' };
   const INCOME_COLORS = ['#4D8BFF', '#45C987', '#A78BFA', '#F2B14C', '#2EC4D6', '#F08A50', '#9AA4B8'];
-  const TITLES = { home: 'Ringkasan', trend: 'Trend', plan: 'Bajet', tx: 'Transaksi', accounts: 'Akaun' };
+  const TITLES = { home: 'Ringkasan', trend: 'Trend', plan: 'Budget', tx: 'Transaksi', accounts: 'Akaun' };
   const isCurMonth = (m) => m === todayStr().slice(0, 7);
   /* A month counts as having data only when transactions span most of it; partial months are not used for comparisons. */
   function monthHasData(m) {
@@ -364,7 +364,7 @@
     const pct = budget ? Math.min(100, (spent / budget) * 100) : 0;
     const mark = Math.min(100, Math.max(0, frac * 100));
     const state = budget && spent > budget ? 'over' : budget && spent > budget * frac * 1.05 ? 'ahead' : '';
-    return `<div class="pace ${state}" role="img" aria-label="Belanja ${Math.round(pct)}% bajet, sepatutnya ${Math.round(mark)}% setakat hari ni"><i style="width:${pct}%"></i><u style="left:${mark}%"></u></div>`;
+    return `<div class="pace ${state}" role="img" aria-label="Belanja ${Math.round(pct)}% budget, sepatutnya ${Math.round(mark)}% setakat hari ni"><i style="width:${pct}%"></i><u style="left:${mark}%"></u></div>`;
   }
   function sparkline(vals, color) {
     const pts = vals.map((v, i) => ({ v, i })).filter((p) => p.v !== null);
@@ -469,43 +469,43 @@
       <section class="hero hero-compact">
         <div class="hc-top">
           <span>${esc(monthLabel(m))}${cur ? `, hari ${day}/${dim}` : ''}</span>
-          <span class="live-chip">${cur ? '<i></i>Semasa' : 'Arkib'}</span>
+          <span class="live-chip">${cur ? '<i></i>Live' : 'Arkib'}</span>
         </div>
         <div class="hc-stats">
-          <div class="hc-stat"><span class="kpi-label">Belanja</span><b class="money">${fmt(s.expense)}</b>
-            <small>${budgetTotal ? `${spentPct}% bajet` : 'Tiada bajet'}${pHas ? ' ' + deltaPill(s.expense, p.expense, false, true) : ''}</small></div>
-          <div class="hc-stat"><span class="kpi-label">Masuk</span><b class="money">${fmt(s.income)}</b>
-            <small>Net <span class="money">${(s.income - s.expense) > 0.004 ? '+' : ''}${fmtShort(s.income - s.expense)}</span></small></div>
-          <div class="hc-stat"><span class="kpi-label">Hutang kad</span><b class="money">${fmt(owed)}</b>
-            <small>${lim ? `${usePct}% had` : 'Tiada had'}</small></div>
+          <div class="hc-stat"><span class="kpi-label">Belanja</span><b class="money hc-out">${fmt(s.expense)}</b>
+            <small>${budgetTotal ? `${spentPct}% budget` : 'Takde budget'}${pHas ? ' ' + deltaPill(s.expense, p.expense, false, true) : ''}</small></div>
+          <div class="hc-stat"><span class="kpi-label">Masuk</span><b class="money hc-in">${fmt(s.income)}</b>
+            <small>Net <span class="money ${(s.income - s.expense) >= 0 ? 'hc-in' : 'hc-out'}">${(s.income - s.expense) > 0.004 ? '+' : ''}${fmtShort(s.income - s.expense)}</span></small></div>
+          <div class="hc-stat"><span class="kpi-label">Hutang card</span><b class="money ${usePct >= 80 ? 'hc-out' : usePct >= 50 ? 'hc-warn' : ''}">${fmt(owed)}</b>
+            <small>${lim ? `${usePct}% limit` : 'Takde limit'}</small></div>
         </div>
         ${paceBar(s.expense, budgetTotal, cur ? day / dim : 1)}
         <div class="hc-foot">
-          <span>${remain >= 0 ? `Baki bajet ${money(remain)}${cur ? `, ${money(perDay)}/hari` : ''}` : `Lebih bajet ${money(-remain)}`}</span>
-          <span>Bayaran ${paidN}/${outs.length}${saving > 0.004 ? `, simpan ${money(saving)}` : ''}</span>
+          <span>${remain >= 0 ? `Budget tinggal ${money(remain)}${cur ? `, ${money(perDay)} sehari` : ''}` : `<span class="hc-out">Over budget ${money(-remain)}</span>`}</span>
+          <span>Bill ${paidN}/${outs.length}${saving > 0.004 ? `, saving ${money(saving)}` : ''}</span>
         </div>
       </section>
 
       <div class="section">
-        ${sectionHead('Fokus utama', 'Perlu bayar', pending.length ? `${pending.length} belum selesai` : '', `<button class="link-btn" data-act="tab" data-tab="plan">Semua</button>`)}
-        ${pending.length ? `<div class="home-tl">${timelineHtml(m, pending.slice(0, 3))}</div>` : `<div class="empty">Semua bayaran ${esc(monthLabel(m))} dah selesai.</div>`}
+        ${sectionHead('Fokus utama', 'Kena bayar', pending.length ? `${pending.length} lagi belum settle` : '', `<button class="link-btn" data-act="tab" data-tab="plan">Semua</button>`)}
+        ${pending.length ? `<div class="home-tl">${timelineHtml(m, pending.slice(0, 3))}</div>` : `<div class="empty">Semua bill ${esc(monthLabel(m))} dah settle. Steady!</div>`}
       </div>
 
       ${credit.length || instal.length ? `<div class="mini-sum">
         ${credit.length ? `<button class="mini" data-act="tab" data-tab="accounts">
-          <span class="kpi-label">Kad & PayLater</span><b class="money">${fmt(owed)}</b>
+          <span class="kpi-label">Card & PayLater</span><b class="money">${fmt(owed)}</b>
           <span class="bar ${usePct >= 80 ? 'over' : ''}"><i style="width:${Math.min(100, usePct)}%"></i></span>
-          <small>${lim ? `${usePct}% daripada had ${fmtShort(lim)}` : `${credit.length} akaun`}</small></button>` : ''}
+          <small>${lim ? `${usePct}% dari limit ${fmtShort(lim)}` : `${credit.length} akaun`}</small></button>` : ''}
         ${instal.length ? `<button class="mini" data-act="tab" data-tab="accounts">
           <span class="kpi-label">Ansuran</span><b class="money">${fmt(instalOwed)}</b>
           <span class="bar ok"><i style="width:${Math.min(100, instal.reduce((n, x) => n + x.done, 0) / Math.max(1, instal.reduce((n, x) => n + x.done + x.owed, 0)) * 100)}%"></i></span>
-          <small>${instal.length} pinjaman aktif</small></button>` : ''}
+          <small>${instal.length} loan aktif</small></button>` : ''}
       </div>` : ''}
 
       <div class="section">
           ${sectionHead('Terkini', 'Transaksi', '', `<button class="link-btn" data-act="tab" data-tab="tx">Semua</button>`)}
           ${recent.length ? `<div class="list">${recent.slice(0, 4).map(txRow).join('')}</div>`
-            : `<div class="empty">Tiada transaksi untuk ${esc(monthLabel(m))}.<br><button class="btn" data-act="add" style="width:auto;display:inline-flex;padding:10px 18px">Tambah transaksi</button></div>`}
+            : `<div class="empty">Belum ada transaksi ${esc(monthLabel(m))} lagi.<br><button class="btn" data-act="add" style="width:auto;display:inline-flex;padding:10px 18px">Tambah transaksi</button></div>`}
       </div>`;
   }
 
@@ -550,7 +550,7 @@
     if (!list.length) return '';
     const total = list.reduce((n, x) => n + x.owed, 0);
     return `<div class="section">
-      ${sectionHead('Ansuran', 'Progress pinjaman', '', `<span class="aside money">${fmt(total)}</span>`)}
+      ${sectionHead('Ansuran', 'Progress loan', '', `<span class="aside money">${fmt(total)}</span>`)}
       <div class="list loan-list">${list.map((x) => {
         const acc = idx.acc[x.c.to_account_id] && idx.acc[x.c.to_account_id].logo ? idx.acc[x.c.to_account_id] : idx.acc[x.c.account_id];
         const [ny, nm] = x.nextMonth ? x.nextMonth.split('-').map(Number) : [0, 0];
@@ -573,7 +573,7 @@
     const today = todayStr();
     const keys = Object.keys(groups).map(Number).sort((a, b) => (a || 99) - (b || 99));
     return `<div class="tl">${keys.map((d) => {
-      let dateCol = '<strong>·</strong><span>Tiada tarikh</span>';
+      let dateCol = '<strong>·</strong><span>Takde tarikh</span>';
       let isToday = false;
       if (d) {
         const [y, mo] = m.split('-').map(Number);
@@ -608,9 +608,9 @@
     const to = idx.acc[t.to_account_id];
     let ico = cat ? cat.icon : '•', title = t.note || (cat ? cat.name : TX_LABEL[t.type]), sub = acc ? acc.name : '';
     let cls = '', sign = '';
-    if (t.type === 'expense') sign = '-';
+    if (t.type === 'expense') { sign = '-'; cls = 'neg'; }
     if (t.type === 'income') { cls = 'pos'; sign = '+'; }
-    if (t.type === 'transfer') { ico = '⇄'; title = t.note || `Pindah ke ${to ? to.name : '?'}`; sub = `${acc ? acc.name : '?'} → ${to ? to.name : '?'}`; cls = 'faint'; }
+    if (t.type === 'transfer') { ico = '⇄'; title = t.note || `Pindah ke ${to ? to.name : '?'}`; sub = `${acc ? acc.name : '?'} → ${to ? to.name : '?'}`; cls = 'xfer'; }
     if (t.type === 'adjust') { ico = '⚖️'; title = t.note || 'Pelarasan baki'; sign = num(t.amount) >= 0 ? '+' : '-'; cls = 'faint'; }
     if (cat && t.note && t.type !== 'transfer') sub = `${cat.name}, ${sub}`;
     return `<button class="row" data-act="edit-tx" data-id="${esc(t.id)}">
@@ -628,10 +628,10 @@
     const avg = (k) => withData.length ? withData.reduce((n, x) => n + x[k], 0) / withData.length : 0;
     const best = withData.slice().sort((a, b) => b.net - a.net)[0];
     const cards = [
-      ['Masuk', 'income', true, '#4D8BFF', 'Semua sumber'],
-      ['Keluar', 'expense', false, '#F08A50', 'Belanja sahaja, tak termasuk pindahan'],
-      ['Baki bersih', 'net', true, '#45C987', 'Masuk tolak keluar'],
-      ['Simpanan', 'saving', true, '#A78BFA', 'Pindah ke KWSP, ASNB & pelaburan']
+      ['Masuk', 'income', true, '#45C987', 'Semua sumber'],
+      ['Keluar', 'expense', false, '#F2696D', 'Belanja je, tak kira transfer'],
+      ['Net', 'net', true, '#4D8BFF', 'Masuk tolak keluar'],
+      ['Saving', 'saving', true, '#A78BFA', 'Pindah ke KWSP, ASNB & pelaburan']
     ];
     const incomeCats = categories('income');
     const incColor = {};
@@ -646,22 +646,22 @@
     }).filter((r) => r.now || r.av).sort((a, b) => b.now - a.now).slice(0, 10);
 
     return `
-      ${sectionHead('', 'Trend bulanan', `${N} bulan terakhir sehingga ${esc(monthLabel(ui.month))}. Perbandingan ${esc(monthLabel(cur.m))} dengan ${esc(monthLabel(prev.m))}.${isCurMonth(ui.month) ? ' Bulan semasa belum lengkap.' : ''}`)}
+      ${sectionHead('', 'Trend bulanan', `${N} bulan terakhir sehingga ${esc(monthLabel(ui.month))}. Perbandingan ${esc(monthLabel(cur.m))} dengan ${esc(monthLabel(prev.m))}.${isCurMonth(ui.month) ? ' Bulan ni belum habis lagi.' : ''}`)}
       <div class="spark-grid">${cards.map(([label, k, upGood, color, sub], i) => `
         <div class="spark-card ${i === 0 ? 'feature' : ''}">
           <div class="lbl"><span>${label}</span>${prev.has && cur.has ? deltaPill(cur[k], prev[k], upGood, false) : ''}</div>
-          <div class="val money">${cur.has ? fmt(cur[k], k === 'net') : '<span class="faint">Tiada data</span>'}</div>
+          <div class="val money ${k === 'expense' ? 'neg' : k === 'net' ? (cur.net >= 0 ? 'pos' : 'neg') : ''}">${cur.has ? fmt(cur[k], k === 'net') : '<span class="faint">Takde data</span>'}</div>
           <div class="sub">${sub}</div>
           ${sparkline(ser.map((x) => (x.has ? x[k] : null)), i === 0 ? '#ffffff' : color)}
         </div>`).join('')}
       </div>
 
       <div class="section"><div class="card">
-        <div class="card-head"><div><h3>Aliran tunai: masuk vs keluar</h3></div>
-          <div class="chips-row">${best ? `<span class="stat-chip">Terbaik <b>${shortMonth(best.m)}</b> <span class="money">${fmtShort(best.net)}</span></span>` : ''}<span class="stat-chip">Purata keluar <b class="money">${fmtShort(avg('expense'))}</b></span></div></div>
-        <div class="legend"><span><i style="background:#4D8BFF"></i>Masuk</span><span><i style="background:#F08A50"></i>Keluar</span></div>
-        ${barChart(ser.map((x) => ({ label: shortMonth(x.m), cur: x.m === ui.month, has: x.has, groups: [[{ v: x.income, color: '#4D8BFF', name: 'masuk' }], [{ v: x.expense, color: '#F08A50', name: 'keluar' }]] })), { label: 'Masuk vs keluar ikut bulan' })}
-        <div class="chart-note">Kotak putus-putus = bulan tiada data lengkap (bukan sifar). Upload penyata bulan tu untuk isi.</div>
+        <div class="card-head"><div><h3>Cashflow: masuk vs keluar</h3></div>
+          <div class="chips-row">${best ? `<span class="stat-chip">Best <b>${shortMonth(best.m)}</b> <span class="money">${fmtShort(best.net)}</span></span>` : ''}<span class="stat-chip">Avg keluar <b class="money">${fmtShort(avg('expense'))}</b></span></div></div>
+        <div class="legend"><span><i style="background:#45C987"></i>Masuk</span><span><i style="background:#F2696D"></i>Keluar</span></div>
+        ${barChart(ser.map((x) => ({ label: shortMonth(x.m), cur: x.m === ui.month, has: x.has, groups: [[{ v: x.income, color: '#45C987', name: 'masuk' }], [{ v: x.expense, color: '#F2696D', name: 'keluar' }]] })), { label: 'Masuk vs keluar ikut bulan' })}
+        <div class="chart-note">Kotak putus-putus = data bulan tu tak lengkap (bukan kosong). Upload statement bulan tu untuk isi.</div>
       </div></div>
 
       <div class="grid-2">
@@ -678,13 +678,13 @@
       </div>
 
       <div class="section">
-        ${sectionHead('Kategori', `${esc(monthLabel(cur.m))} vs purata`, prevWith.length ? `Purata ${prevWith.length} bulan sebelum yang ada data` : 'Belum cukup bulan untuk purata')}
+        ${sectionHead('Kategori', `${esc(monthLabel(cur.m))} vs purata`, prevWith.length ? `Purata ${prevWith.length} bulan sebelum yang ada data` : 'Belum cukup data nak kira purata')}
         ${rows.length ? `<div class="list">${rows.map((r) => {
           const d = r.av ? ((r.now - r.av) / r.av) * 100 : null;
           return `<div class="row"><span class="row-ico">${esc(r.c.icon)}</span>
-            <span class="row-main"><span class="t">${esc(r.c.name)}</span><span class="s">${r.av !== null ? `Purata ${fmt(r.av)}` : 'Tiada purata'}</span></span>
+            <span class="row-main"><span class="t">${esc(r.c.name)}</span><span class="s">${r.av !== null ? `Purata ${fmt(r.av)}` : 'Takde purata'}</span></span>
             <span class="row-amt"><span class="money">${fmt(r.now)}</span>${d !== null && isFinite(d) ? `<small class="${d > 0 ? 'neg' : 'pos'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d).toFixed(0)}%</small>` : ''}</span></div>`;
-        }).join('')}</div>` : '<div class="empty">Tiada belanja bulan ni.</div>'}
+        }).join('')}</div>` : '<div class="empty">Belum ada belanja bulan ni.</div>'}
       </div>`;
   }
 
@@ -699,9 +699,9 @@
     const [cy, cm] = clearBy.split('-').map(Number), [ny, nm] = now.split('-').map(Number);
     const monthsLeft = Math.max(1, (cy - ny) * 12 + (cm - nm) + 1);
     goals.push({
-      title: `PayLater kosong menjelang ${monthLabel(clearBy)}`,
-      big: fmt(bnplOwed), status: bnplOwed < 0.01 ? ['good', 'Selesai'] : ['warn', `${monthsLeft} bulan lagi`],
-      pct: null, text: bnplOwed < 0.01 ? 'Tiada baki PayLater.' : `Perlu kurang ${money(bnplOwed / monthsLeft)} sebulan, dan jangan buat belian PayLater baru.`
+      title: `Clear PayLater sebelum ${monthLabel(clearBy)}`,
+      big: fmt(bnplOwed), status: bnplOwed < 0.01 ? ['good', 'Settle'] : ['warn', `${monthsLeft} bulan lagi`],
+      pct: null, text: bnplOwed < 0.01 ? 'PayLater dah clear.' : `Kena kurangkan ${money(bnplOwed / monthsLeft)} sebulan, dan jangan tambah PayLater baru.`
     });
     // 2. Card utilisation
     const cards = accounts().filter((a) => a.type === 'card' && num(a.credit_limit));
@@ -710,18 +710,18 @@
     const util = cardLim ? cardOwed / cardLim : 0;
     const maxU = num(setting('plan_card_util_max', 0.6));
     goals.push({
-      title: `Guna kad kredit bawah ${Math.round(maxU * 100)}% had`,
-      big: `${Math.round(util * 100)}%`, status: util <= maxU ? ['good', 'Dalam had'] : ['bad', 'Terlebih'],
+      title: `Guna credit card bawah ${Math.round(maxU * 100)}% limit`,
+      big: `${Math.round(util * 100)}%`, status: util <= maxU ? ['good', 'Dalam limit'] : ['bad', 'Over'],
       pct: util * 100, marker: maxU * 100,
-      text: `${money(cardOwed)} daripada ${money(cardLim)}. Bayar penuh setiap penyata supaya tiada faedah.`
+      text: `${money(cardOwed)} daripada ${money(cardLim)}. Bayar full setiap statement supaya takde interest.`
     });
     // 3. Fixed commitments vs stable income
     const fixed = monthCommitments(now).filter((x) => commitKind(x.c) === 'expense' && x.amount).reduce((n, x) => n + x.amount, 0);
     const stable = num(setting('plan_stable_income', 0));
     const ratio = stable ? fixed / stable : 0;
     goals.push({
-      title: 'Komitmen tetap ditanggung gaji + komisen',
-      big: `${Math.round(ratio * 100)}%`, status: !stable ? ['na', 'Tiada data'] : ratio <= 0.7 ? ['good', 'Selamat'] : ratio <= 0.9 ? ['warn', 'Ketat'] : ['bad', 'Tak cukup'],
+      title: 'Komitmen tetap vs gaji + komisen',
+      big: `${Math.round(ratio * 100)}%`, status: !stable ? ['na', 'Takde data'] : ratio <= 0.7 ? ['good', 'Safe'] : ratio <= 0.9 ? ['warn', 'Ketat'] : ['bad', 'Tak cukup'],
       pct: ratio * 100, marker: 70,
       text: `Komitmen tetap ${money(fixed)} sebulan berbanding pendapatan tetap ${money(stable)}. Sasaran bawah 70%.`
     });
@@ -730,10 +730,10 @@
     const ids = String(setting('plan_emergency_accounts', '')).split(',').map((x) => x.trim()).filter(Boolean);
     const have = ids.reduce((n, id) => n + Math.max(0, b[id] || 0), 0);
     goals.push({
-      title: `Dana kecemasan ${fmt(target)}`,
-      big: ids.length ? fmt(have) : '–', status: !ids.length ? ['na', 'Akaun belum dipilih'] : have >= target ? ['good', 'Cukup'] : ['warn', `${Math.round((have / target) * 100)}%`],
+      title: `Emergency fund ${fmt(target)}`,
+      big: ids.length ? fmt(have) : '–', status: !ids.length ? ['na', 'Belum pilih akaun'] : have >= target ? ['good', 'Cukup'] : ['warn', `${Math.round((have / target) * 100)}%`],
       pct: ids.length ? (have / target) * 100 : null,
-      text: ids.length ? `Disimpan dalam ${ids.map((id) => (idx.acc[id] || {}).name || id).join(', ')}.` : 'Kira-kira 3 bulan komitmen tetap. Pilih satu akaun khas untuk dana ni.'
+      text: ids.length ? `Disimpan dalam ${ids.map((id) => (idx.acc[id] || {}).name || id).join(', ')}.` : 'Lebih kurang 3 bulan komitmen tetap. Pilih satu akaun khas untuk fund ni.'
     });
     return goals;
   }
@@ -751,7 +751,7 @@
     const gBud = {};
     categories('expense').forEach((c) => { if (num(c.budget)) gBud[c.group] = (gBud[c.group] || 0) + num(c.budget); });
     return `
-      ${sectionHead('Pelan kewangan', 'Sasaran utama', 'Dikira automatik dari baki dan komitmen semasa')}
+      ${sectionHead('Pelan kewangan', 'Target utama', 'Auto kira dari baki dan komitmen sekarang')}
       <div class="goals">${planGoals().map((g) => `
         <div class="goal">
           <div class="goal-top"><h4>${esc(g.title)}</h4><span class="status ${g.status[0]}">${esc(g.status[1])}</span></div>
@@ -761,28 +761,28 @@
         </div>`).join('')}
       </div>
       <div class="card" style="margin-top:12px">
-        <div class="card-head"><h3>Peraturan duit</h3></div>
+        <div class="card-head"><h3>Rules duit</h3></div>
         <ul class="rules">
           <li><span class="n">1</span><span><b>Gaji + komisen KLIKI</b> untuk komitmen tetap: loan, PTPTN, bil, isteri, Coway.</span></li>
           <li><span class="n">2</span><span><b>Komisen affiliate</b> untuk belanja harian dan bayar baki PayLater.</span></li>
-          <li><span class="n">3</span><span><b>Tiada belian PayLater baru</b> sampai semua baki kosong. Kad UOB dibayar penuh setiap 19hb.</span></li>
+          <li><span class="n">3</span><span><b>Takde PayLater baru</b> sampai semua baki clear. Card UOB bayar full setiap 19hb.</span></li>
         </ul>
       </div>
 
       <div class="section">
-        ${sectionHead('', 'Jadual bayaran', esc(monthLabel(m)), `<button class="link-btn" data-act="manage-commit">Urus</button>`)}
-        <div class="progress-line"><span>Dibayar <b class="money">${fmt(paid)}</b></span><span>daripada <span class="money">${fmt(total)}</span></span></div>
+        ${sectionHead('', 'Jadual bill', esc(monthLabel(m)), `<button class="link-btn" data-act="manage-commit">Urus</button>`)}
+        <div class="progress-line"><span>Dah bayar <b class="money">${fmt(paid)}</b></span><span>daripada <span class="money">${fmt(total)}</span></span></div>
         <div class="bar ok" style="margin-bottom:14px"><i style="width:${total ? Math.min(100, (paid / total) * 100) : 0}%"></i></div>
-        ${commits.length ? timelineHtml(m, commits) : '<div class="empty">Tiada komitmen aktif bulan ni.</div>'}
+        ${commits.length ? timelineHtml(m, commits) : '<div class="empty">Takde komitmen aktif bulan ni.</div>'}
       </div>
 
       <div class="section">
-        ${sectionHead('', 'Belanja ikut kumpulan', 'Garis kecil = bajet kumpulan', `<span class="aside">${money(s.expense)}</span>`)}
+        ${sectionHead('', 'Belanja ikut kumpulan', 'Garis kecil = budget kumpulan', `<span class="aside">${money(s.expense)}</span>`)}
         <div class="card"><div class="rank">${EXP_GROUPS.map(([g, e]) => {
           const v = s.groups[g] || 0, bud = gBud[g] || 0, scale = Math.max(groupMax, bud);
           return `<button class="rank-row" data-act="group" data-g="${esc(g)}">
             <span class="nm"><span class="sw-dot" style="background:${GROUP_COLORS[g]}"></span><span>${e} ${esc(g)}</span></span>
-            <span class="am money">${fmt(v)}${bud ? `<small>bajet ${fmtShort(bud)}</small>` : ''}</span>
+            <span class="am money">${fmt(v)}${bud ? `<small>budget ${fmtShort(bud)}</small>` : ''}</span>
             <span class="track"><i style="width:${(v / scale) * 100}%;background:${v > bud && bud ? 'var(--bad)' : GROUP_COLORS[g]}"></i>${bud ? `<u style="left:${(bud / scale) * 100}%"></u>` : ''}</span>
           </button>`;
         }).join('')}</div></div>
@@ -790,7 +790,7 @@
 
       <div class="grid-2">
         <div class="section">
-          ${sectionHead('', 'Bajet ikut kategori', `${money(s.expense)} daripada ${money(budTotal)}`, `<button class="link-btn" data-act="manage-budget">Ubah</button>`)}
+          ${sectionHead('', 'Budget ikut kategori', `${money(s.expense)} daripada ${money(budTotal)}`, `<button class="link-btn" data-act="manage-budget">Edit</button>`)}
           ${budgeted.length ? `<div class="card"><div class="rank">${budgeted.map((c) => {
             const sp = s.cats[c.id] || 0, bud = num(c.budget), pct = (sp / bud) * 100;
             return `<div class="rank-row">
@@ -798,13 +798,13 @@
               <span class="am"><span class="money ${sp > bud ? 'neg' : ''}">${fmt(sp)}</span><small>/ ${fmtShort(bud)}</small></span>
               <span class="track"><i style="width:${Math.min(100, pct)}%;background:${sp > bud ? 'var(--bad)' : pct > 85 ? 'var(--warn)' : 'var(--bar)'}"></i></span>
             </div>`;
-          }).join('')}</div></div>` : '<div class="empty">Belum ada bajet kategori.</div>'}
+          }).join('')}</div></div>` : '<div class="empty">Belum set budget kategori.</div>'}
         </div>
         <div class="section">
           ${sectionHead('', 'Pendapatan ikut sumber', '', `<span class="aside pos money">${fmt(s.income)}</span>`)}
           ${categories('income').filter((c) => s.cats[c.id]).length ? `<div class="list">${categories('income').filter((c) => s.cats[c.id]).map((c) => `<div class="row"><span class="row-ico">${esc(c.icon)}</span>
             <span class="row-main"><span class="t">${esc(c.name)}</span><span class="s">${esc(c.group)}, ${Math.round((s.cats[c.id] / s.income) * 100)}%</span></span>
-            <span class="row-amt pos">${money(s.cats[c.id])}</span></div>`).join('')}</div>` : '<div class="empty">Belum ada pendapatan direkod bulan ni.</div>'}
+            <span class="row-amt pos">${money(s.cats[c.id])}</span></div>`).join('')}</div>` : '<div class="empty">Belum ada duit masuk bulan ni.</div>'}
         </div>
       </div>`;
   }
@@ -817,12 +817,12 @@
     const liab = all.reduce((n, a) => n + Math.max(0, -(b[a.id] || 0)), 0);
     return `
       <section class="hero">
-        <div class="hero-top"><div><h2 class="money">${fmt(assets - liab)}</h2><p>Semua akaun. Nilai bersih: aset tolak hutang</p></div></div>
+        <div class="hero-top"><div><h2 class="money">${fmt(assets - liab)}</h2><p>Net worth: semua aset tolak hutang</p></div></div>
         <div class="kpi-grid">
           <div class="kpi"><div class="kpi-label">Tunai & bank</div><div class="kpi-value money">${fmt(tot('debit'))}</div></div>
           <div class="kpi"><div class="kpi-label">Pelaburan</div><div class="kpi-value money">${fmt(tot('invest'))}</div></div>
-          <div class="kpi"><div class="kpi-label">Kad & PayLater</div><div class="kpi-value money">${fmt(-tot('credit'))}</div></div>
-          <div class="kpi"><div class="kpi-label">Pinjaman</div><div class="kpi-value money">${fmt(-tot('borrowed'))}</div></div>
+          <div class="kpi"><div class="kpi-label">Card & PayLater</div><div class="kpi-value money">${fmt(-tot('credit'))}</div></div>
+          <div class="kpi"><div class="kpi-label">Loan</div><div class="kpi-value money">${fmt(-tot('borrowed'))}</div></div>
         </div>
       </section>
       ${ACC_GROUPS.map(([g, label]) => {
@@ -842,7 +842,7 @@
     let main = money(bal), sub = '';
     if (isCredit) {
       main = money(-bal);
-      sub = lim ? `<small>Baki had ${money(lim + bal)}</small>` : '<small>Hutang</small>';
+      sub = lim ? `<small>Baki limit ${money(lim + bal)}</small>` : '<small>Hutang</small>';
     }
     return `<button class="acc" style="--acc:${esc(a.color || '#4D8BFF')}" data-act="acc" data-id="${esc(a.id)}">
       <div class="acc-head">${accMono(a)}
@@ -865,29 +865,29 @@
     return `
       <div class="mini-stats">
         <div><span>Masuk</span><strong class="pos money">${fmt(s.income)}</strong></div>
-        <div><span>Keluar</span><strong class="money">${fmt(s.expense)}</strong></div>
+        <div><span>Keluar</span><strong class="neg money">${fmt(s.expense)}</strong></div>
         <div><span>Transaksi</span><strong>${monthTx(ui.month).length}</strong></div>
       </div>
-      ${cfg && cfg.demo ? '' : `<button class="import-cta" data-act="import">${icon('upload')}<span><strong>Import penyata PDF</strong><small>Maybank & UOB, kategori dicadangkan automatik</small></span>${icon('chevR')}</button>`}
+      ${cfg && cfg.demo ? '' : `<button class="import-cta" data-act="import">${icon('upload')}<span><strong>Import statement PDF</strong><small>Maybank & UOB, kategori auto-suggest</small></span>${icon('chevR')}</button>`}
       <div class="search">${icon('search')}<input class="input" id="txSearch" type="search" placeholder="Cari nota, kategori, akaun, jumlah" value="${esc(ui.search)}" autocomplete="off"></div>
       ${dayKeys.length ? dayKeys.map((d) => {
         const out = days[d].filter((t) => t.type === 'expense').reduce((n, t) => n + num(t.amount), 0);
         return `<div class="day-head"><span>${esc(dayLabel(d))}</span><span class="money">${out ? '-' + fmt(out) : ''}</span></div>
           <div class="list">${days[d].map(txRow).join('')}</div>`;
-      }).join('') : `<div class="empty" style="margin-top:16px">${q ? 'Tiada transaksi sepadan.' : `Tiada transaksi untuk ${esc(monthLabel(ui.month))}.`}</div>`}`;
+      }).join('') : `<div class="empty" style="margin-top:16px">${q ? 'Takde transaksi yang match.' : `Belum ada transaksi ${esc(monthLabel(ui.month))} lagi.`}</div>`}`;
   }
 
   function setupView() {
     return `<section class="setup">
-      <h1>Sambung ke Sheet kau</h1>
-      <p>Ada <strong>link setup</strong>? Buka je link tu, terus masuk. Kalau takde, masukkan URL web app Apps Script dan token dari fungsi setup(). Data kekal dalam Google Sheet kau sendiri.</p>
+      <h1>Connect ke Sheet kau</h1>
+      <p>Ada <strong>link setup</strong>? Buka je link tu, terus masuk. Kalau takde, isi URL web app Apps Script dan token dari function setup(). Data kekal dalam Google Sheet kau sendiri.</p>
       <div class="form-grid">
         <label>URL web app<input class="input" id="cfgUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></label>
         <label>Token<input class="input" id="cfgToken" type="password" placeholder="Token dari log setup()" autocomplete="off"></label>
       </div>
-      <button class="btn" id="cfgSave">Sambung</button>
+      <button class="btn" id="cfgSave">Connect</button>
       <p class="hint" id="cfgMsg"></p>
-      <div style="margin-top:22px"><button class="btn ghost" id="cfgDemo">Cuba dengan data contoh</button></div>
+      <div style="margin-top:22px"><button class="btn ghost" id="cfgDemo">Try guna data demo</button></div>
     </section>`;
   }
 
@@ -895,7 +895,7 @@
   // Connects to the Sheet and keeps the settings. Returns an error message, or '' on success.
   async function connect(url, token) {
     if (!URL_OK(url)) return 'URL kena berakhir dengan /exec. Salin dari Deploy > Manage deployments.';
-    if (!token) return 'Masukkan token.';
+    if (!token) return 'Isi token dulu.';
     cfg = { url, token };
     try {
       const j = await post({ action: 'bootstrap' });
@@ -906,7 +906,7 @@
       return '';
     } catch (e) {
       cfg = null;
-      return /Unauthorized/.test(e.message) ? 'Token salah. Semak log setup() dalam Apps Script.' : `Gagal sambung: ${e.message}`;
+      return /Unauthorized/.test(e.message) ? 'Token salah. Check log setup() dalam Apps Script.' : `Gagal sambung: ${e.message}`;
     }
   }
 
@@ -927,10 +927,10 @@
   function bindSetup() {
     $('#cfgSave').onclick = async () => {
       const msg = $('#cfgMsg');
-      msg.textContent = 'Menyambung...';
+      msg.textContent = 'Connecting...';
       const err = await connect($('#cfgUrl').value.trim(), $('#cfgToken').value.trim());
       if (err) { msg.textContent = err; return; }
-      render(); toast('Disambung');
+      render(); toast('Connected');
     };
     $('#cfgDemo').onclick = () => {
       cfg = { demo: true }; data = demoData(); reindex();
@@ -994,8 +994,8 @@
         ${pi.paid > 0 ? `<div class="pay-row"><span>Dah bayar ${esc(shortMonth(st.for_month || todayStr().slice(0, 7)))}</span><b class="money pos">${fmt(pi.paid)}</b></div>
         <div class="pay-hist">${pi.txs.map((t) => `<button class="pay-tx" data-edit="${esc(t.id)}"><span>${esc(dayLabel(String(t.date)).split(', ')[1])}</span><span class="money">${fmt(num(t.amount))}</span></button>`).join('')}</div>` : ''}
         ${pi.target && pi.paid > 0 ? `<div class="pay-row"><span>Baki</span><b class="money">${fmt(pi.owed)}</b></div>` : ''}
-        ${pi.owed > 0.004 ? `<div class="pay-quick"><button class="chip" data-fill="${pi.owed}">${pi.target && pi.paid > 0 ? 'Bagi baki' : 'Bayar penuh'} ${fmt(pi.owed)}</button></div>` : ''}
-        <div class="pay-hint">${pi.owed > 0.004 ? 'Masukkan berapa nak bayar sekarang. Baki boleh bayar lain kali.' : (pi.target ? 'Dah cukup bulan ni. Rekod tambahan tetap dikira.' : 'Tiada hutang.')}</div>
+        ${pi.owed > 0.004 ? `<div class="pay-quick"><button class="chip" data-fill="${pi.owed}">${pi.target && pi.paid > 0 ? 'Bayar baki' : 'Bayar full'} ${fmt(pi.owed)}</button></div>` : ''}
+        <div class="pay-hint">${pi.owed > 0.004 ? 'Isi berapa nak bayar sekarang. Baki boleh settle lain kali.' : (pi.target ? 'Bulan ni dah cukup. Kalau rekod lagi pun tetap dikira.' : 'Takde hutang.')}</div>
       </div>` : '';
     const rank = usageRank();
     const accList = () => accounts().slice().sort((a, b) => (rank[b.id] || 0) - (rank[a.id] || 0) || num(a.order) - num(b.order));
@@ -1009,7 +1009,7 @@
       : `<div class="field-label"><span>Kategori</span></div><div class="chips">${catChips()}</div>
          <div class="field-label"><span>${st.type === 'income' ? 'Masuk ke' : 'Bayar guna'}</span></div><div class="chips">${accChips('account_id')}</div>`;
 
-    const html = `${sheetHead(editing ? 'Edit transaksi' : (st.commitment_id ? (st.type === 'income' ? 'Rekod pendapatan' : 'Rekod bayaran') : 'Transaksi baru'))}
+    const html = `${sheetHead(editing ? 'Edit transaksi' : (st.commitment_id ? (st.type === 'income' ? 'Rekod duit masuk' : 'Rekod bayaran') : 'Transaksi baru'))}
       <div class="seg" role="tablist">
         ${['expense', 'income', 'transfer'].map((t) => `<button data-v="${t}" class="${st.type === t ? 'on' : ''}">${TX_LABEL[t]}</button>`).join('')}
       </div>
@@ -1019,7 +1019,7 @@
       <div id="txBody">${body()}</div>
       <div class="inline-fields">
         <input class="input" type="date" id="txDate" value="${esc(st.date)}" aria-label="Tarikh">
-        <input class="input" type="text" id="txNote" value="${esc(st.note)}" placeholder="Nota (pilihan)" aria-label="Nota" maxlength="120">
+        <input class="input" type="text" id="txNote" value="${esc(st.note)}" placeholder="Nota (optional)" aria-label="Nota" maxlength="120">
       </div>
       <div class="keypad" id="keypad">
         ${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0'].map((k) => `<button data-k="${k}">${k}</button>`).join('')}
@@ -1027,7 +1027,7 @@
       </div>
       <div class="btn-row ${editing ? '' : 'one'}">
         ${editing ? '<button class="btn danger" id="txDel">Padam</button>' : ''}
-        <button class="btn" id="txSave">${editing ? 'Simpan' : 'Simpan transaksi'}</button>
+        <button class="btn" id="txSave">${editing ? 'Simpan' : 'Save'}</button>
       </div>`;
 
     openSheet(html, (sh) => {
@@ -1089,11 +1089,11 @@
         st.date = $('#txDate', sh).value || todayStr();
         st.note = $('#txNote', sh).value.trim();
         const amt = round2(num(st.amount));
-        if (!(amt > 0)) return toast('Masukkan jumlah');
+        if (!(amt > 0)) return toast('Isi jumlah dulu');
         if (!st.account_id || !idx.acc[st.account_id]) return toast('Pilih akaun');
         if (st.type === 'transfer') {
           if (!st.to_account_id) return toast('Pilih akaun tujuan');
-          if (st.to_account_id === st.account_id) return toast('Akaun asal dan tujuan sama');
+          if (st.to_account_id === st.account_id) return toast('Akaun dari dan ke sama la');
         } else if (!st.category_id) return toast('Pilih kategori');
         const row = {
           id: editing ? editing.id : uid('tx'), date: st.date, type: st.type, amount: amt,
@@ -1103,13 +1103,13 @@
         };
         ui.lastAccount = st.account_id;
         closeSheet();
-        commit([{ op: 'upsert', tab: 'Transactions', row }], editing ? 'Disimpan' : `${TX_LABEL[st.type]} ${fmt(amt)} disimpan`);
+        commit([{ op: 'upsert', tab: 'Transactions', row }], editing ? 'Saved' : `${TX_LABEL[st.type]} ${fmt(amt)} saved`);
       };
       const del = $('#txDel', sh);
       if (del) del.onclick = () => {
-        if (!confirm('Padam transaksi ni?')) return;
+        if (!confirm('Confirm nak padam transaksi ni?')) return;
         closeSheet();
-        commit([{ op: 'delete', tab: 'Transactions', row: { id: editing.id } }], 'Dipadam');
+        commit([{ op: 'delete', tab: 'Transactions', row: { id: editing.id } }], 'Dah padam');
       };
     });
   }
@@ -1117,9 +1117,9 @@
   function openAdjustInfo(t) {
     const acc = idx.acc[t.account_id];
     openSheet(`${sheetHead('Pelarasan baki')}
-      <div class="note-box">Pelarasan <strong>${money(num(t.amount), true)}</strong> pada ${esc(acc ? acc.name : '?')}, ${esc(dayLabel(String(t.date)))}.<br>Ini dibuat bila kau kemas kini baki sebenar akaun. Ia tak dikira sebagai belanja atau pendapatan.</div>
+      <div class="note-box">Pelarasan <strong>${money(num(t.amount), true)}</strong> pada ${esc(acc ? acc.name : '?')}, ${esc(dayLabel(String(t.date)))}.<br>Ni masuk bila kau update baki sebenar akaun. Tak dikira sebagai belanja atau duit masuk.</div>
       <div class="btn-row one"><button class="btn danger" id="adjDel">Padam pelarasan</button></div>`, (sh) => {
-      $('#adjDel', sh).onclick = () => { closeSheet(); commit([{ op: 'delete', tab: 'Transactions', row: { id: t.id } }], 'Dipadam'); };
+      $('#adjDel', sh).onclick = () => { closeSheet(); commit([{ op: 'delete', tab: 'Transactions', row: { id: t.id } }], 'Dah padam'); };
     });
   }
 
@@ -1132,13 +1132,13 @@
       <div class="note-box">
         <div style="font-size:12.5px">${isCredit ? 'Hutang semasa' : a.group === 'invest' ? 'Nilai semasa' : 'Baki semasa'}</div>
         <div style="font-family:var(--serif);font-size:32px;color:var(--ivory)" class="money">${fmt(isCredit ? -bal : bal)}</div>
-        ${isCredit && num(a.credit_limit) ? `<div>Had ${money(num(a.credit_limit))}, Baki had ${money(num(a.credit_limit) + bal)}</div>` : ''}
+        ${isCredit && num(a.credit_limit) ? `<div>Had ${money(num(a.credit_limit))}, Baki limit ${money(num(a.credit_limit) + bal)}</div>` : ''}
         ${a.note ? `<div style="margin-top:6px">${esc(a.note)}</div>` : ''}
       </div>
       <div class="field-label"><span>${isCredit ? 'Hutang sebenar sekarang' : a.group === 'invest' ? 'Nilai sebenar sekarang' : 'Baki sebenar sekarang'}</span></div>
       <div style="display:grid;grid-template-columns:1fr auto;gap:8px">
         <input class="input" id="adjVal" inputmode="decimal" placeholder="${fmtAbs(isCredit ? -bal : bal)}">
-        <button class="btn" id="adjSave" style="width:auto;padding:0 18px">Kemas kini</button>
+        <button class="btn" id="adjSave" style="width:auto;padding:0 18px">Update</button>
       </div>
       <p class="hint">App rekod beza sebagai pelarasan, bukan belanja.</p>
       <div class="field-label" style="margin-top:20px"><span>Transaksi terkini</span></div>
@@ -1146,12 +1146,12 @@
       <div class="btn-row one"><button class="btn ghost" id="accEdit">Edit akaun</button></div>`, (sh) => {
       $('#adjSave', sh).onclick = () => {
         const raw = $('#adjVal', sh).value.replace(/[^0-9.\-]/g, '');
-        if (raw === '') return toast('Masukkan jumlah');
+        if (raw === '') return toast('Isi jumlah dulu');
         const target = isCredit ? -Math.abs(num(raw)) : num(raw);
         const delta = round2(target - bal);
         if (Math.abs(delta) < 0.005) return toast('Baki dah sama');
         closeSheet();
-        commit([{ op: 'upsert', tab: 'Transactions', row: { id: uid('tx'), date: todayStr(), type: 'adjust', amount: delta, account_id: a.id, to_account_id: '', category_id: '', commitment_id: '', note: 'Pelarasan baki', source: 'adjust' } }], 'Baki dikemas kini');
+        commit([{ op: 'upsert', tab: 'Transactions', row: { id: uid('tx'), date: todayStr(), type: 'adjust', amount: delta, account_id: a.id, to_account_id: '', category_id: '', commitment_id: '', note: 'Pelarasan baki', source: 'adjust' } }], 'Baki updated');
       };
       sh.addEventListener('click', (e) => {
         const r = e.target.closest('[data-act="edit-tx"]');
@@ -1171,19 +1171,19 @@
         <label>Jenis<select class="input" id="fType">${Object.entries(ACC_TYPES).map(([k, v]) => `<option value="${k}" ${a.type === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
         <label>4 digit akhir (pilihan)<input class="input" id="fLast4" value="${esc(a.last4)}" inputmode="numeric" maxlength="4"></label>
         <label>${isNew ? 'Baki permulaan (hutang ditulis positif)' : 'Baki permulaan (sejak tarikh mula)'}<input class="input" id="fOpen" inputmode="decimal" value="${esc(Math.abs(num(a.opening_balance)))}"></label>
-        <label>Had kredit (kad / PayLater)<input class="input" id="fLimit" inputmode="decimal" value="${esc(a.credit_limit === null ? '' : a.credit_limit)}"></label>
+        <label>Limit kredit (card / PayLater)<input class="input" id="fLimit" inputmode="decimal" value="${esc(a.credit_limit === null ? '' : a.credit_limit)}"></label>
         <label>Warna<input class="input" id="fColor" type="color" value="${esc(a.color || '#D4AE68')}" style="height:46px;padding:4px"></label>
         <label>Logo (appstore:ID dari pautan App Store, atau alamat laman)<input class="input" id="fLogo" value="${esc(a.logo || '')}" placeholder="Kosong = guna huruf" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
         <label>Nota<input class="input" id="fNote" value="${esc(a.note)}" maxlength="120"></label>
       </div>
-      ${isNew ? '' : '<p class="hint">Untuk betulkan baki semasa, guna "Kemas kini" pada akaun, bukan baki permulaan.</p>'}
+      ${isNew ? '' : '<p class="hint">Nak betulkan baki sekarang, guna "Update" kat akaun, bukan baki permulaan.</p>'}
       <div class="btn-row ${isNew ? 'one' : ''}">
         ${isNew ? '' : `<button class="btn danger" id="fArchive">${a.archived ? 'Aktifkan' : 'Arkib'}</button>`}
-        <button class="btn" id="fSave">Simpan akaun</button>
+        <button class="btn" id="fSave">Save akaun</button>
       </div>`, (sh) => {
       $('#fSave', sh).onclick = () => {
         const name = $('#fName', sh).value.trim();
-        if (!name) return toast('Masukkan nama akaun');
+        if (!name) return toast('Isi nama akaun dulu');
         const type = $('#fType', sh).value;
         const group = groupForType[type];
         const open = Math.abs(num($('#fOpen', sh).value.replace(/[^0-9.]/g, '')));
@@ -1194,7 +1194,7 @@
           credit_limit: lim === '' ? '' : num(lim), color: $('#fColor', sh).value, logo: $('#fLogo', sh).value.trim().replace(/^https?:\/\/apps\.apple\.com\/.*?id(\d+).*$/i, 'appstore:$1').replace(/^https?:\/\//, '').replace(/\/.*$/, ''), note: $('#fNote', sh).value.trim()
         });
         closeSheet();
-        commit([{ op: 'upsert', tab: 'Accounts', row }], 'Akaun disimpan');
+        commit([{ op: 'upsert', tab: 'Accounts', row }], 'Akaun saved');
       };
       const ar = $('#fArchive', sh);
       if (ar) ar.onclick = () => { closeSheet(); commit([{ op: 'upsert', tab: 'Accounts', row: Object.assign({}, a, { archived: !a.archived }) }], a.archived ? 'Diaktifkan' : 'Diarkib'); };
@@ -1211,7 +1211,7 @@
         const kindLabel = { expense: 'Bayar', transfer: 'Pindah', income: 'Masuk' }[commitKind(c)];
         return `<button class="row" data-cid="${esc(c.id)}">
         <span class="row-ico">${esc(commitKind(c) === 'transfer' ? '⇄' : (idx.cat[c.category_id] || {}).icon || '📌')}</span>
-        <span class="row-main"><span class="t">${esc(c.name)}</span><span class="s">${kindLabel}, ${c.active === false ? 'Tak aktif' : (c.due_day ? `${c.due_day} hb` : 'Tiada tarikh')}${c.end_month ? `, tamat ${esc(c.end_month)}` : ''}</span></span>
+        <span class="row-main"><span class="t">${esc(c.name)}</span><span class="s">${kindLabel}, ${c.active === false ? 'Tak aktif' : (c.due_day ? `${c.due_day} hb` : 'Takde tarikh')}${c.end_month ? `, tamat ${esc(c.end_month)}` : ''}</span></span>
         <span class="row-amt">${amt === null ? '<span class="faint">Ikut jumlah</span>' : money(amt)}</span></button>`;
       }).join('')}</div>
       <div class="btn-row one"><button class="btn" id="cNew">Tambah komitmen</button></div>`, (sh) => {
@@ -1279,21 +1279,21 @@
           partial: k !== 'income' && $('#kPart', sh).checked
         });
         closeSheet();
-        commit([{ op: 'upsert', tab: 'Commitments', row }], 'Komitmen disimpan');
+        commit([{ op: 'upsert', tab: 'Commitments', row }], 'Komitmen saved');
       };
       const tg = $('#kToggle', sh);
-      if (tg) tg.onclick = () => { closeSheet(); commit([{ op: 'upsert', tab: 'Commitments', row: Object.assign({}, c, { active: c.active === false }) }], 'Dikemas kini'); };
+      if (tg) tg.onclick = () => { closeSheet(); commit([{ op: 'upsert', tab: 'Commitments', row: Object.assign({}, c, { active: c.active === false }) }], 'Updated'); };
     });
   }
 
   function openBudgetEditor() {
     const cats = categories('expense');
-    openSheet(`${sheetHead('Bajet bulanan')}
-      <p class="hint" style="margin-top:0">Biarkan kosong kalau tak nak hadkan kategori tu.</p>
+    openSheet(`${sheetHead('Budget bulanan')}
+      <p class="hint" style="margin-top:0">Biar kosong kalau tak nak set limit kategori tu.</p>
       <div class="list">${cats.map((c) => `<div class="row"><span class="row-ico">${esc(c.icon)}</span>
         <span class="row-main"><span class="t">${esc(c.name)}</span><span class="s">${esc(c.group)}</span></span>
         <input class="input" style="width:110px;text-align:right" inputmode="decimal" data-bud="${c.id}" value="${num(c.budget) ? esc(c.budget) : ''}" placeholder="RM"></div>`).join('')}</div>
-      <div class="btn-row one"><button class="btn" id="bSave">Simpan bajet</button></div>`, (sh) => {
+      <div class="btn-row one"><button class="btn" id="bSave">Save budget</button></div>`, (sh) => {
       $('#bSave', sh).onclick = () => {
         const ops = [];
         sh.querySelectorAll('[data-bud]').forEach((inp) => {
@@ -1303,7 +1303,7 @@
           if (String(nv) !== String(num(c.budget) ? c.budget : '')) ops.push({ op: 'upsert', tab: 'Categories', row: Object.assign({}, c, { budget: nv }) });
         });
         closeSheet();
-        if (ops.length) commit(ops, 'Bajet disimpan');
+        if (ops.length) commit(ops, 'Budget saved');
       };
     });
   }
@@ -1311,7 +1311,7 @@
   function openGroupSheet(g) {
     const txs = monthTx(ui.month).filter((t) => t.type === 'expense' && ((idx.cat[t.category_id] || {}).group || 'Lifestyle') === g);
     openSheet(`${sheetHead(`${g}, ${monthLabel(ui.month)}`)}
-      ${txs.length ? `<div class="list">${txs.map(txRow).join('')}</div>` : '<div class="empty">Tiada belanja dalam kumpulan ni bulan ni.</div>'}`, (sh) => {
+      ${txs.length ? `<div class="list">${txs.map(txRow).join('')}</div>` : '<div class="empty">Belum ada belanja dalam kumpulan ni bulan ni.</div>'}`, (sh) => {
       sh.addEventListener('click', (e) => {
         const r = e.target.closest('[data-act="edit-tx"]');
         if (r) { const t = data.transactions.find((x) => x.id === r.dataset.id); if (t) openTxSheet({ tx: t }); }
@@ -1321,12 +1321,12 @@
 
   /* ---------- statement import (PDF read on this device, see importer.js) ---------- */
   function openImportSheet() {
-    if (cfg && cfg.demo) return toast('Import penyata perlukan sambungan ke Sheet');
-    openSheet(`${sheetHead('Import penyata')}
+    if (cfg && cfg.demo) return toast('Import statement kena connect ke Sheet dulu');
+    openSheet(`${sheetHead('Import statement')}
       <div id="impBody">
-        <div class="note-box">Pilih PDF penyata <strong>Maybank</strong> (akaun simpanan) atau <strong>UOB</strong> (kad kredit). Fail dibaca dalam telefon ni sahaja, tak dihantar ke mana-mana.</div>
-        <label class="btn" style="margin-top:14px;cursor:pointer">Pilih fail PDF<input type="file" id="impFile" accept="application/pdf,.pdf" hidden></label>
-        <p class="hint">Lepas baca, app semak jumlah dengan penyata dan cadangkan kategori. Tiada apa disimpan sampai kau tekan Import.</p>
+        <div class="note-box">Pilih PDF statement <strong>Maybank</strong> (akaun simpanan) atau <strong>UOB</strong> (credit card). File dibaca dalam phone ni je, tak hantar ke mana-mana.</div>
+        <label class="btn" style="margin-top:14px;cursor:pointer">Pilih file PDF<input type="file" id="impFile" accept="application/pdf,.pdf" hidden></label>
+        <p class="hint">Lepas baca, app check jumlah dengan statement dan suggest kategori. Takde apa disimpan sampai kau tekan Import.</p>
       </div>`, (sh) => {
       $('#impFile', sh).onchange = (e) => { const f = e.target.files && e.target.files[0]; if (f) readStatement(sh, f); };
     });
@@ -1334,19 +1334,19 @@
 
   async function readStatement(sh, file) {
     const body = $('#impBody', sh);
-    body.innerHTML = '<div class="empty">Membaca penyata...</div>';
+    body.innerHTML = '<div class="empty">Tengah baca statement...</div>';
     let st;
     try {
       if (!window.KKImport) throw new Error('Modul import belum dimuatkan. Muat semula app.');
       st = await window.KKImport.readFile(file, (wrong) => window.prompt(wrong ? 'Kata laluan salah. Cuba lagi:' : 'PDF ni berkata laluan. Masukkan kata laluan:'));
     } catch (e) {
       const msg = /password/i.test(String(e && (e.name || e.message))) ? 'Kata laluan PDF tak dimasukkan.' : `Gagal baca PDF: ${esc(e && e.message || e)}`;
-      body.innerHTML = `<div class="note-box">${msg}</div><div class="btn-row one"><button class="btn ghost" id="impAgain">Cuba fail lain</button></div>`;
+      body.innerHTML = `<div class="note-box">${msg}</div><div class="btn-row one"><button class="btn ghost" id="impAgain">Try file lain</button></div>`;
       $('#impAgain', sh).onclick = openImportSheet;
       return;
     }
     if (!st) {
-      body.innerHTML = '<div class="note-box">Format penyata ni belum disokong. Buat masa ni: Maybank (akaun simpanan) dan UOB (kad kredit).</div><div class="btn-row one"><button class="btn ghost" id="impAgain">Cuba fail lain</button></div>';
+      body.innerHTML = '<div class="note-box">Format statement ni belum support lagi. Buat masa ni: Maybank (akaun simpanan) dan UOB (credit card).</div><div class="btn-row one"><button class="btn ghost" id="impAgain">Try file lain</button></div>';
       $('#impAgain', sh).onclick = openImportSheet;
       return;
     }
@@ -1388,9 +1388,9 @@
         </div>
       </div>`;
     const groups = [
-      ['Perlu semak', items.filter((it) => it.include && it.conf === 'semak' && it.sel !== 'skip'), 'Cadangan terbaik app. Tukar kalau salah.'],
+      ['Kena check', items.filter((it) => it.include && it.conf === 'semak' && it.sel !== 'skip'), 'Ni cadangan app. Tukar kalau salah.'],
       ['Dah ada dalam app', items.filter((it) => it.dup), 'Jumlah dan tarikh sama dengan transaksi sedia ada, jadi tak ditanda.'],
-      ['Auto', items.filter((it) => it.include && it.conf !== 'semak' && it.sel !== 'skip' && !it.dup), 'Ikut peraturan atau rekod lepas.'],
+      ['Auto', items.filter((it) => it.include && it.conf !== 'semak' && it.sel !== 'skip' && !it.dup), 'Ikut rules atau rekod lepas.'],
       ['Tak direkod', items.filter((it) => !it.include && !it.dup), 'Contoh: bayaran kad yang dah direkod dari Maybank, atau caj yang dibatalkan oleh refund.']
     ];
     const seen = new Set();
@@ -1401,19 +1401,19 @@
         <p class="hint" style="margin:0 2px 8px">${esc(hint)}</p>
         <div class="list">${list.map((it) => rowHtml(it, items.indexOf(it))).join('')}</div></details>`;
     }).join('');
-    const checks = st.checks.map((c) => `<div class="imp-check ${c.ok ? 'ok' : 'bad'}">${c.ok ? '✓' : '✗'} ${esc(c.label)}${c.ok || c.got == null ? '' : `: dapat RM${KK.fmt(c.got)}, penyata RM${c.want == null ? '?' : KK.fmt(c.want)}`}${c.detail ? ` (${esc(c.detail)})` : ''}</div>`).join('');
+    const checks = st.checks.map((c) => `<div class="imp-check ${c.ok ? 'ok' : 'bad'}">${c.ok ? '✓' : '✗'} ${esc(c.label)}${c.ok || c.got == null ? '' : `: dapat RM${KK.fmt(c.got)}, statement RM${c.want == null ? '?' : KK.fmt(c.want)}`}${c.detail ? ` (${esc(c.detail)})` : ''}</div>`).join('');
     body.innerHTML = `
       <div class="note-box">
-        <strong>${esc(acc.name)}</strong>, penyata ${esc(dayLabel(st.date).split(', ')[1])} ${esc(st.date.slice(0, 4))}, ${st.rows.length} baris
+        <strong>${esc(acc.name)}</strong>, statement ${esc(dayLabel(st.date).split(', ')[1])} ${esc(st.date.slice(0, 4))}, ${st.rows.length} baris
         <div style="margin-top:8px">${checks}</div>
       </div>
-      ${st.ok ? '' : '<div class="note-box bad-box" style="margin-top:10px">Jumlah tak sepadan dengan penyata, maksudnya ada baris yang tak terbaca dengan betul. Import disekat supaya data tak salah. Hantar PDF ni kepada Claude untuk dibaiki.</div>'}
-      ${res.already ? `<div class="note-box warn-box" style="margin-top:10px">Penyata ni pernah diimport (${res.already} rekod dengan sumber ${esc(res.source)}). Baris yang sepadan tak ditanda.</div>` : ''}
+      ${st.ok ? '' : '<div class="note-box bad-box" style="margin-top:10px">Jumlah tak match dengan statement, maksudnya ada baris yang tak terbaca betul. Import disekat supaya data tak lari. Hantar PDF ni kepada Claude untuk dibaiki.</div>'}
+      ${res.already ? `<div class="note-box warn-box" style="margin-top:10px">Statement ni pernah import (${res.already} rekod dengan sumber ${esc(res.source)}). Baris yang sepadan tak ditanda.</div>` : ''}
       ${st.ok ? groupHtml : ''}
-      <div class="imp-foot">${st.ok ? '<button class="btn" id="impGo"></button>' : '<button class="btn ghost" id="impAgain">Cuba fail lain</button>'}</div>`;
+      <div class="imp-foot">${st.ok ? '<button class="btn" id="impGo"></button>' : '<button class="btn ghost" id="impAgain">Try file lain</button>'}</div>`;
 
     const count = () => items.filter((it) => it.include && it.sel !== 'skip').reduce((n, it) => n + (it.sel === 'tng' ? 2 : 1), 0);
-    const refresh = () => { const b = $('#impGo', sh); if (b) { const n = count(); b.textContent = n ? `Import ${n} transaksi` : 'Tiada untuk diimport'; b.disabled = !n; } };
+    const refresh = () => { const b = $('#impGo', sh); if (b) { const n = count(); b.textContent = n ? `Import ${n} transaksi` : 'Takde nak import'; b.disabled = !n; } };
     refresh();
     const again = $('#impAgain', sh);
     if (again) again.onclick = openImportSheet;
@@ -1444,36 +1444,36 @@
       closeSheet();
       ui.tab = 'tx';
       ui.month = st.period;
-      commit(ops, `${ops.length} transaksi diimport dari ${acc.name}`);
+      commit(ops, `${ops.length} transaksi masuk dari ${acc.name}`);
     };
   }
 
   function openSettings() {
     const demo = cfg && cfg.demo;
-    openSheet(`${sheetHead('Tetapan')}
-      <div class="note-box">${demo ? 'Mod demo. Data contoh disimpan dalam pelayar ni sahaja.' : `Disambung ke Apps Script.<br>${queue.length ? `<strong>${queue.length}</strong> perubahan menunggu sync.` : 'Semua perubahan dah sync.'}${syncError ? `<br>Ralat terakhir: ${esc(syncError)}` : ''}`}</div>
+    openSheet(`${sheetHead('Settings')}
+      <div class="note-box">${demo ? 'Mode demo. Data contoh disimpan dalam browser ni je.' : `Connected ke Apps Script.<br>${queue.length ? `<strong>${queue.length}</strong> perubahan tunggu sync.` : 'Semua perubahan dah sync.'}${syncError ? `<br>Ralat terakhir: ${esc(syncError)}` : ''}`}</div>
       <div class="form-grid" style="margin-top:14px">
         ${demo ? '' : '<button class="btn" id="sSync">Sync sekarang</button>'}
-        ${demo ? '' : '<button class="btn ghost" id="sImport">Import penyata (PDF)</button>'}
-        ${demo ? '' : '<button class="btn ghost" id="sLink">Salin link setup</button>'}
-        <button class="btn ghost" id="sCsv">Eksport transaksi (CSV)</button>
-        <button class="btn ghost" id="sDisc">${demo ? 'Keluar mod demo' : 'Tukar sambungan'}</button>
+        ${demo ? '' : '<button class="btn ghost" id="sImport">Import statement (PDF)</button>'}
+        ${demo ? '' : '<button class="btn ghost" id="sLink">Copy link setup</button>'}
+        <button class="btn ghost" id="sCsv">Export transaksi (CSV)</button>
+        <button class="btn ghost" id="sDisc">${demo ? 'Keluar demo' : 'Tukar connection'}</button>
       </div>
-      <p class="hint">Tarikh mula baki: ${esc(openingDate() || 'tiada')}. Transaksi sebelum tarikh ni disimpan sebagai sejarah dan tak ubah baki akaun.</p>
+      <p class="hint">Tarikh mula baki: ${esc(openingDate() || 'takde')}. Transaksi sebelum tarikh ni disimpan sebagai sejarah dan tak ubah baki akaun.</p>
       <p class="hint">baki. v${VERSION}</p>`, (sh) => {
       const s = $('#sSync', sh);
-      if (s) s.onclick = () => { closeSheet(); sync().then(() => toast(syncError ? 'Sync gagal' : 'Sync selesai')); };
+      if (s) s.onclick = () => { closeSheet(); sync().then(() => toast(syncError ? 'Sync fail' : 'Dah sync')); };
       const im = $('#sImport', sh);
       if (im) im.onclick = openImportSheet;
       const lk = $('#sLink', sh);
       if (lk) lk.onclick = async () => {
         const link = setupLink();
-        try { await navigator.clipboard.writeText(link); toast('Link setup disalin. Simpan dalam Notes atau password manager, jangan share.'); }
-        catch (e) { window.prompt('Salin link setup ni. Jangan share, sesiapa yang ada link ni boleh buka data kau:', link); }
+        try { await navigator.clipboard.writeText(link); toast('Link setup dah copy. Simpan dalam Notes atau password manager, jangan share tau.'); }
+        catch (e) { window.prompt('Copy link setup ni. Jangan share, sesiapa ada link ni boleh buka data kau:', link); }
       };
       $('#sCsv', sh).onclick = exportCsv;
       $('#sDisc', sh).onclick = () => {
-        if (!demo && queue.length && !confirm(`${queue.length} perubahan belum sync akan hilang. Teruskan?`)) return;
+        if (!demo && queue.length && !confirm(`${queue.length} perubahan belum sync akan hilang. Teruskan jugak?`)) return;
         localStorage.removeItem(LS.cfg); localStorage.removeItem(LS.data); localStorage.removeItem(LS.queue);
         cfg = null; data = null; queue = []; closeSheet(); render();
       };
@@ -1611,14 +1611,14 @@
   if (data) reindex();
   const fromLink = readSetupLink();
   if (fromLink && !(cfg && !cfg.demo && cfg.url === fromLink.url && cfg.token === fromLink.token && data)) {
-    if (cfg && !cfg.demo && queue.length) { render(); sync(); toast(`${queue.length} perubahan belum sync. Sync dulu sebelum guna link setup.`); }
+    if (cfg && !cfg.demo && queue.length) { render(); sync(); toast(`${queue.length} perubahan belum sync. Sync dulu baru guna link setup.`); }
     else {
       cfg = null; data = null; render();
       const msg = $('#cfgMsg');
-      if (msg) msg.textContent = 'Menyambung guna link setup...';
+      if (msg) msg.textContent = 'Connecting guna link setup...';
       connect(fromLink.url, fromLink.token).then((err) => {
         if (err) { render(); const m2 = $('#cfgMsg'); if (m2) m2.textContent = `Link setup: ${err}`; return; }
-        render(); toast('Disambung guna link setup');
+        render(); toast('Connected guna link setup');
       });
     }
   } else {

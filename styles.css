@@ -510,3 +510,18 @@ body.private .money { filter: blur(7px); transition: filter .2s; }
 .home-tl .tl-date span { font-size: 10px; margin-top: 2px; }
 .home-tl .tl-item { padding: 8px 12px; }
 .home-tl .tl-dot { width: 18px; height: 18px; }
+
+/* ---------- money colours: green masuk, red keluar, blue pindah, grey pelarasan, amber amaran ---------- */
+:root { --xfer: #1565FF; }
+.xfer { color: var(--xfer); }
+.hc-in { color: #5BE39A; }
+.hc-out { color: #FF8A8E; }
+.hc-warn { color: var(--amber); }
+.row-amt.neg .money { color: var(--bad); }
+.row-amt.pos .money { color: var(--good); }
+.row-amt.xfer .money { color: var(--xfer); }
+.row-amt.faint .money { color: var(--muted); }
+.imp-row .money:not(.pos) { color: var(--bad); }
+.mini b.money { color: var(--bad); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --xfer: #6EA0FF; } }
+:root[data-theme="dark"] { --xfer: #6EA0FF; }
