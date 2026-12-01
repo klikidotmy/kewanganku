@@ -702,19 +702,31 @@
       big: fmt(bnplOwed), status: bnplOwed < 0.01 ? ['good', 'Settle'] : ['warn', `${monthsLeft} bulan lagi`],
       pct: null, text: bnplOwed < 0.01 ? 'PayLater dah clear.' : `Kena kurangkan ${money(bnplOwed / monthsLeft)} sebulan, dan jangan tambah PayLater baru.`
     });
-    // 2. Card utilisation
-    const cards = accounts().filter((a) => a.type === 'card' && num(a.credit_limit));
+    // 2. Card use: a ringgit cap (plan_card_max_amount) when set, else a share of the total limit (plan_card_util_max).
+    const cards = accounts().filter((a) => a.type === 'card');
     const cardOwed = cards.reduce((n, a) => n + Math.max(0, -(b[a.id] || 0)), 0);
     const cardLim = cards.reduce((n, a) => n + num(a.credit_limit), 0);
-    const util = cardLim ? cardOwed / cardLim : 0;
-    const maxU = num(setting('plan_card_util_max', 0.6));
-    goals.push({
-      label: 'Guna card', sub: `sasaran bawah ${Math.round(maxU * 100)}%`,
-      title: `Guna credit card bawah ${Math.round(maxU * 100)}% limit`,
-      big: `${Math.round(util * 100)}%`, status: util <= maxU ? ['good', 'Dalam limit'] : ['bad', 'Over'],
-      pct: util * 100, marker: maxU * 100,
-      text: `${money(cardOwed)} daripada ${money(cardLim)}. Bayar full setiap statement supaya takde interest.`
-    });
+    const cap = num(setting('plan_card_max_amount', 0));
+    if (cap > 0) {
+      const usePct = (cardOwed / cap) * 100;
+      goals.push({
+        label: 'Guna card', sub: `max ${fmtShort(cap)}`,
+        title: `Hutang credit card max ${fmt(cap)}`,
+        big: fmt(cardOwed), status: cardOwed > cap ? ['bad', `Over ${fmtShort(cardOwed - cap)}`] : usePct >= 85 ? ['warn', `Tinggal ${fmtShort(cap - cardOwed)}`] : ['good', `Tinggal ${fmtShort(cap - cardOwed)}`],
+        pct: usePct, marker: null,
+        text: `${money(cardOwed)} dari max ${money(cap)} (${cards.map((a) => a.name).join(', ')}). Bayar full setiap statement supaya takde interest.`
+      });
+    } else {
+      const util = cardLim ? cardOwed / cardLim : 0;
+      const maxU = num(setting('plan_card_util_max', 0.6));
+      goals.push({
+        label: 'Guna card', sub: `sasaran bawah ${Math.round(maxU * 100)}%`,
+        title: `Guna credit card bawah ${Math.round(maxU * 100)}% limit`,
+        big: `${Math.round(util * 100)}%`, status: util <= maxU ? ['good', 'Dalam limit'] : ['bad', 'Over'],
+        pct: util * 100, marker: maxU * 100,
+        text: `${money(cardOwed)} daripada ${money(cardLim)}. Bayar full setiap statement supaya takde interest.`
+      });
+    }
     // 3. Fixed commitments vs stable income
     const fixed = monthCommitments(now).filter((x) => commitKind(x.c) === 'expense' && x.amount).reduce((n, x) => n + x.amount, 0);
     const stable = num(setting('plan_stable_income', 0));
