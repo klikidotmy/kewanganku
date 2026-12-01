@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '2.11.0';
+  const VERSION = '2.12.0';
   const LS = { cfg: 'kk_cfg', data: 'kk_data', queue: 'kk_queue', ui: 'kk_ui' };
   const EXP_GROUPS = [
     ['Fixed', '🏛️'], ['Household', '🏠'], ['Telco', '📱'], ['Transport', '🚗'],
@@ -812,14 +812,14 @@
 
       <div class="section">
         ${sectionHead('', 'Budget ikut kategori', `${money(s.expense)} dari ${money(budTotal)}`, `<button class="link-btn" data-act="manage-budget">Edit</button>`)}
-        ${budgeted.length ? `<div class="card"><div class="rank rank-tight">${budgeted.map((c) => {
-          const sp = s.cats[c.id] || 0, bud = num(c.budget), pct = (sp / bud) * 100;
-          return `<div class="rank-row">
-            <span class="nm"><span>${esc(c.icon)}</span><span>${esc(c.name)}</span></span>
-            <span class="am"><span class="money ${sp > bud ? 'neg' : ''}">${fmt(sp)}</span><small> / ${fmtShort(bud)}</small></span>
-            <span class="track"><i style="width:${Math.min(100, pct)}%;background:${sp > bud ? 'var(--bad)' : pct > 85 ? 'var(--warn)' : 'var(--bar)'}"></i></span>
-          </div>`;
-        }).join('')}</div></div>` : '<div class="empty">Belum set budget kategori.</div>'}
+        ${budgeted.length ? `<div class="ring-grid">${budgeted.map((c) => {
+          const sp = s.cats[c.id] || 0, bud = num(c.budget);
+          return `<button class="ring-tile" data-act="cat-budget" data-id="${esc(c.id)}">
+            ${budgetRing(sp, bud, '')}
+            <span class="rt-name">${esc(c.icon)} ${esc(c.name)}</span>
+            <span class="rt-amt"><b class="money ${sp > bud ? 'neg' : ''}">${fmtShort(sp)}</b><small>/${fmtShort(bud)}</small></span>
+          </button>`;
+        }).join('')}</div>` : '<div class="empty">Belum set budget kategori.</div>'}
       </div>`;
   }
 
@@ -1322,6 +1322,61 @@
     });
   }
 
+  // Progress ring for one category budget: blue, amber from 85%, red when over.
+  function budgetRing(spent, budget, iconTxt) {
+    const pct = budget ? (spent / budget) * 100 : 0;
+    const col = pct > 100 ? 'var(--bad)' : pct >= 85 ? 'var(--warn)' : 'var(--bar)';
+    const r = 26, C = 2 * Math.PI * r, len = Math.min(100, pct) / 100 * C;
+    return `<span class="ring" role="img" aria-label="${Math.round(pct)}% budget">
+      <svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="${r}" fill="none" stroke="var(--surface-2)" stroke-width="7"/>
+        <circle cx="32" cy="32" r="${r}" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${len.toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 32 32)"/></svg>
+      <span class="ring-mid">${iconTxt ? `<span class="ri">${esc(iconTxt)}</span>` : ''}<b style="color:${col}">${Math.round(pct)}%</b></span>
+    </span>`;
+  }
+
+  function openCatBudgetSheet(id) {
+    const c = idx.cat[id];
+    if (!c) return;
+    const m = ui.month;
+    const txs = monthTx(m).filter((t) => t.type === 'expense' && t.category_id === id);
+    const spent = txs.reduce((n, t) => n + num(t.amount), 0);
+    const bud = num(c.budget);
+    const left = bud - spent;
+    const [y, mo] = m.split('-').map(Number);
+    const dim = new Date(y, mo, 0).getDate();
+    const cur = isCurMonth(m);
+    const day = cur ? Number(todayStr().slice(8, 10)) : dim;
+    const daysLeft = Math.max(1, dim - day + 1);
+    const pace = bud * (day / dim);
+    // average of previous months that have data
+    const prev = [1, 2, 3].map((k) => shiftMonth(m, -k)).filter(monthHasData);
+    const avg = prev.length ? prev.reduce((n, pm) => n + (monthStats(pm).cats[id] || 0), 0) / prev.length : null;
+    const tone = left < 0 ? 'neg' : spent > pace * 1.05 && cur ? 'warn-t' : 'pos';
+    openSheet(`${sheetHead(`${c.icon} ${c.name}`)}
+      <div class="cb-head">${budgetRing(spent, bud, '')}
+        <div class="cb-main"><div class="cb-spent money ${spent > bud ? 'neg' : ''}">${fmt(spent)}</div>
+          <div class="faint">dari budget ${money(bud)}, ${esc(monthLabel(m))}</div></div></div>
+      <div class="cb-stats">
+        <div><span>${left >= 0 ? 'Tinggal' : 'Over'}</span><b class="money ${tone}">${fmt(Math.abs(left))}</b></div>
+        ${cur && left > 0 ? `<div><span>Boleh sehari</span><b class="money">${fmt(left / daysLeft)}</b></div>` : ''}
+        ${cur ? `<div><span>Patut setakat hari ni</span><b class="money">${fmt(pace)}</b></div>` : ''}
+        ${avg !== null ? `<div><span>Purata ${prev.length} bulan lepas</span><b class="money">${fmt(avg)}</b></div>` : ''}
+        <div><span>Transaksi</span><b>${txs.length}</b></div>
+      </div>
+      <p class="hint">${left < 0 ? `Dah over ${fmt(-left)}. Cuba tahan kategori ni sampai bulan depan.`
+        : cur && spent > pace * 1.05 ? `Laju sikit dari patut. Kalau nak cukup sampai hujung bulan, max ${fmt(left / daysLeft)} sehari.`
+        : 'On track. Steady!'}</p>
+      <div class="field-label"><span>Transaksi bulan ni</span></div>
+      ${txs.length ? `<div class="list">${txs.map(txRow).join('')}</div>` : '<div class="empty">Belum ada belanja kategori ni bulan ni.</div>'}
+      <div class="btn-row one"><button class="btn ghost" id="cbEdit">Edit budget</button></div>`, (sh) => {
+      $('#cbEdit', sh).onclick = () => openBudgetEditor();
+      sh.addEventListener('click', (e) => {
+        const r = e.target.closest('[data-act="edit-tx"]');
+        if (r) { const t = data.transactions.find((x) => x.id === r.dataset.id); if (t) openTxSheet({ tx: t }); }
+      });
+    });
+  }
+
   function openGroupSheet(g) {
     const txs = monthTx(ui.month).filter((t) => t.type === 'expense' && ((idx.cat[t.category_id] || {}).group || 'Lifestyle') === g);
     openSheet(`${sheetHead(`${g}, ${monthLabel(ui.month)}`)}
@@ -1539,6 +1594,7 @@
     else if (act === 'manage-commit') openCommitManager();
     else if (act === 'manage-budget') openBudgetEditor();
     else if (act === 'group') openGroupSheet(a.dataset.g);
+    else if (act === 'cat-budget') openCatBudgetSheet(a.dataset.id);
     else if (act === 'import') openImportSheet();
   });
   document.addEventListener('input', (e) => {
