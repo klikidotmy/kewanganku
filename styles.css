@@ -482,3 +482,31 @@ body.private .money { filter: blur(7px); transition: filter .2s; }
 .tick-row input { width: 20px; height: 20px; accent-color: var(--bar); flex: none; }
 .tick-row span { display: grid; gap: 2px; }
 .tick-row small { font-weight: 500; color: var(--muted); font-size: 12px; }
+
+/* ---------- compact home summary ---------- */
+.hero-compact { padding: 14px 16px 12px; border-radius: 20px; }
+.hc-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12.5px; font-weight: 600; color: var(--on-dark-78); margin-bottom: 10px; }
+.hc-top .live-chip { padding: 4px 9px; font-size: 11px; }
+.hc-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.hc-stat { min-width: 0; display: flex; flex-direction: column; gap: 2px; container-type: inline-size; }
+.hc-stat + .hc-stat { border-left: 1px solid var(--glass-14); padding-left: 10px; }
+.hc-stat b { font-size: clamp(13px, 15cqw, 20px); font-weight: 800; letter-spacing: -.02em; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hc-stat small { font-size: 11px; color: var(--on-dark-70); display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.hc-stat small .pill { padding: 1px 6px; font-size: 10px; }
+.hero-compact .pace { margin: 0; }
+.hc-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: 8px; font-size: 11.5px; color: var(--on-dark-70); }
+.mini-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 22px; }
+.mini { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); min-width: 0; }
+.mini .kpi-label { color: var(--muted); }
+.mini b { font-size: 17px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; }
+.mini small { font-size: 11.5px; color: var(--muted); }
+.mini .bar { margin: 2px 0; }
+.mini:active { background: var(--surface-2); }
+.hc-stat small { white-space: nowrap; }
+.home-tl .tl { gap: 6px; }
+.home-tl .tl-day { grid-template-columns: 34px 1fr; gap: 8px; }
+.home-tl .tl-date { padding-top: 6px; }
+.home-tl .tl-date strong { font-size: 17px; }
+.home-tl .tl-date span { font-size: 10px; margin-top: 2px; }
+.home-tl .tl-item { padding: 8px 12px; }
+.home-tl .tl-dot { width: 18px; height: 18px; }

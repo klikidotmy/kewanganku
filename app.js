@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '2.9.1';
+  const VERSION = '2.10.0';
   const LS = { cfg: 'kk_cfg', data: 'kk_data', queue: 'kk_queue', ui: 'kk_ui' };
   const EXP_GROUPS = [
     ['Fixed', '🏛️'], ['Household', '🏠'], ['Telco', '📱'], ['Transport', '🚗'],
@@ -459,69 +459,54 @@
     const saving = savingsOf(m);
     const recent = monthTx(m).slice(0, 6);
 
+    const instal = (data.commitments || []).filter((c) => c.active !== false && commitKind(c) === 'expense')
+      .map(installmentOf).filter(Boolean).filter((x) => x.left > 0);
+    const instalOwed = instal.reduce((n, x) => n + x.owed, 0);
+    const spentPct = budgetTotal ? Math.round((s.expense / budgetTotal) * 100) : 0;
+    const usePct = lim ? Math.round((owed / lim) * 100) : 0;
+
     return `
-      <section class="hero">
-        <div class="hero-top">
-          <div><h2>Aliran duit bulan ini</h2>
-            <p>${esc(monthLabel(m))}, ${cur ? `hari ${day}/${dim}` : 'bulan penuh'}, semua akaun digabung</p></div>
+      <section class="hero hero-compact">
+        <div class="hc-top">
+          <span>${esc(monthLabel(m))}${cur ? `, hari ${day}/${dim}` : ''}</span>
           <span class="live-chip">${cur ? '<i></i>Semasa' : 'Arkib'}</span>
         </div>
-        <div class="kpi-grid">
-          <div class="kpi wide"><div class="kpi-row"><div class="kpi-main"><div class="kpi-label">Belanja</div><div class="kpi-value money">${fmt(s.expense)}</div></div>
-            <span class="pace-pct">${budgetTotal ? Math.round((s.expense / budgetTotal) * 100) : 0}%</span></div>
-            ${paceBar(s.expense, budgetTotal, cur ? day / dim : 1)}
-            <div class="kpi-sub">/ ${money(budgetTotal)} bajet ${pHas ? deltaPill(s.expense, p.expense, false, true) : ''}</div>
-            <div class="kpi-foot">${remain >= 0 ? `Baki bajet ${money(remain)}${cur ? `, boleh ${money(perDay)}/hari` : ''}` : `Lebih bajet ${money(-remain)}`}</div></div>
-          <div class="kpi"><div class="kpi-label">Masuk</div><div class="kpi-value money">${fmt(s.income)}</div>
-            <div class="kpi-sub">${pHas ? deltaPill(s.income, p.income, true, true) + ' vs ' + shortMonth(pm) : 'Gaji, komisen, affiliate'}</div>
-            <div class="kpi-foot">Baki bulan <span class="money">${fmt(s.income - s.expense, true)}</span></div></div>
-          <div class="kpi"><div class="kpi-label">Hutang kad & PayLater</div><div class="kpi-value money">${fmt(owed)}</div>
-            <div class="kpi-sub">/ ${money(lim)} had, ${lim ? Math.round((owed / lim) * 100) : 0}% guna</div>
-            <div class="seg-bar">${credit.filter((a) => (b[a.id] || 0) < 0).map((a) => `<i style="width:${lim ? (Math.max(0, -(b[a.id] || 0)) / lim) * 100 : 0}%;background:${esc(a.color || '#fff')}"></i>`).join('')}</div></div>
-          <div class="kpi wide"><div class="kpi-label">Bayaran bulan ini</div><div class="kpi-value">${paidN}<span style="font-size:15px;opacity:.7">/${outs.length}</span></div>
-            <div class="kpi-sub">selesai, simpanan <span class="money">${fmt(saving)}</span></div>
-            <div class="seg-bar"><i style="width:${outs.length ? (paidN / outs.length) * 100 : 0}%;background:#45C987"></i></div></div>
+        <div class="hc-stats">
+          <div class="hc-stat"><span class="kpi-label">Belanja</span><b class="money">${fmt(s.expense)}</b>
+            <small>${budgetTotal ? `${spentPct}% bajet` : 'Tiada bajet'}${pHas ? ' ' + deltaPill(s.expense, p.expense, false, true) : ''}</small></div>
+          <div class="hc-stat"><span class="kpi-label">Masuk</span><b class="money">${fmt(s.income)}</b>
+            <small>Net <span class="money">${(s.income - s.expense) > 0.004 ? '+' : ''}${fmtShort(s.income - s.expense)}</span></small></div>
+          <div class="hc-stat"><span class="kpi-label">Hutang kad</span><b class="money">${fmt(owed)}</b>
+            <small>${lim ? `${usePct}% had` : 'Tiada had'}</small></div>
+        </div>
+        ${paceBar(s.expense, budgetTotal, cur ? day / dim : 1)}
+        <div class="hc-foot">
+          <span>${remain >= 0 ? `Baki bajet ${money(remain)}${cur ? `, ${money(perDay)}/hari` : ''}` : `Lebih bajet ${money(-remain)}`}</span>
+          <span>Bayaran ${paidN}/${outs.length}${saving > 0.004 ? `, simpan ${money(saving)}` : ''}</span>
         </div>
       </section>
 
-      <div class="grid-2">
-        <div class="section">
-          ${sectionHead('Fokus utama', 'Perlu bayar', `${pending.length} item belum selesai bulan ni`, `<button class="link-btn" data-act="tab" data-tab="plan">Jadual penuh</button>`)}
-          ${pending.length ? timelineHtml(m, pending.slice(0, 5)) : `<div class="empty">Semua bayaran ${esc(monthLabel(m))} dah selesai.</div>`}
-        </div>
-        ${creditPanel(b)}
+      <div class="section">
+        ${sectionHead('Fokus utama', 'Perlu bayar', pending.length ? `${pending.length} belum selesai` : '', `<button class="link-btn" data-act="tab" data-tab="plan">Semua</button>`)}
+        ${pending.length ? `<div class="home-tl">${timelineHtml(m, pending.slice(0, 3))}</div>` : `<div class="empty">Semua bayaran ${esc(monthLabel(m))} dah selesai.</div>`}
       </div>
 
-      ${installmentsPanel()}
+      ${credit.length || instal.length ? `<div class="mini-sum">
+        ${credit.length ? `<button class="mini" data-act="tab" data-tab="accounts">
+          <span class="kpi-label">Kad & PayLater</span><b class="money">${fmt(owed)}</b>
+          <span class="bar ${usePct >= 80 ? 'over' : ''}"><i style="width:${Math.min(100, usePct)}%"></i></span>
+          <small>${lim ? `${usePct}% daripada had ${fmtShort(lim)}` : `${credit.length} akaun`}</small></button>` : ''}
+        ${instal.length ? `<button class="mini" data-act="tab" data-tab="accounts">
+          <span class="kpi-label">Ansuran</span><b class="money">${fmt(instalOwed)}</b>
+          <span class="bar ok"><i style="width:${Math.min(100, instal.reduce((n, x) => n + x.done, 0) / Math.max(1, instal.reduce((n, x) => n + x.done + x.owed, 0)) * 100)}%"></i></span>
+          <small>${instal.length} pinjaman aktif</small></button>` : ''}
+      </div>` : ''}
 
       <div class="section">
           ${sectionHead('Terkini', 'Transaksi', '', `<button class="link-btn" data-act="tab" data-tab="tx">Semua</button>`)}
-          ${recent.length ? `<div class="list">${recent.map(txRow).join('')}</div>`
+          ${recent.length ? `<div class="list">${recent.slice(0, 4).map(txRow).join('')}</div>`
             : `<div class="empty">Tiada transaksi untuk ${esc(monthLabel(m))}.<br><button class="btn" data-act="add" style="width:auto;display:inline-flex;padding:10px 18px">Tambah transaksi</button></div>`}
       </div>`;
-  }
-
-  function creditPanel(b) {
-    const list = accounts().filter((a) => a.group === 'credit');
-    if (!list.length) return '';
-    const owedOf = (a) => Math.max(0, -(b[a.id] || 0));
-    const total = list.reduce((n, a) => n + owedOf(a), 0);
-    const active = list.filter((a) => owedOf(a) > 0.004).sort((x, y) => owedOf(y) - owedOf(x));
-    const clear = list.length - active.length;
-    return `<div class="section">
-      ${sectionHead('Hutang', 'Kad & PayLater', clear ? `${clear} akaun kosong` : '', `<span class="aside money">${fmt(total)}</span>`)}
-      ${active.length ? `<div class="list">${active.map((a) => {
-        const owed = owedOf(a), lim = num(a.credit_limit);
-        const pct = lim ? Math.min(100, (owed / lim) * 100) : 0;
-        return `<button class="row credit-row" data-act="acc" data-id="${esc(a.id)}">
-          ${accMono(a)}
-          <span class="row-main"><span class="t">${esc(a.name)}</span>
-            <span class="s">${lim ? `Baki had ${money(lim - owed)}, ${Math.round(pct)}%` : 'Hutang'}</span>
-            ${lim ? `<span class="bar ${pct >= 80 ? 'over' : ''}"><i style="width:${pct}%"></i></span>` : ''}</span>
-          <span class="row-amt">${money(owed)}</span>
-        </button>`;
-      }).join('')}</div>` : '<div class="empty">Tiada hutang kad atau PayLater.</div>'}
-    </div>`;
   }
 
   /* Instalment progress: any active expense commitment with both start_month and end_month. */
@@ -847,6 +832,7 @@
         return `<div class="acc-group-head"><h2>${label}</h2><span class="money">${(g === 'credit' || g === 'borrowed') ? fmt(-total) : fmt(total)}</span></div>
           <div class="acc-grid">${list.map((a) => accCard(a, b[a.id] || 0)).join('')}</div>`;
       }).join('')}
+      ${installmentsPanel()}
       <div class="section"><button class="btn ghost" data-act="new-acc">Tambah akaun</button></div>`;
   }
 
@@ -894,7 +880,7 @@
   function setupView() {
     return `<section class="setup">
       <h1>Sambung ke Sheet kau</h1>
-      <p>Masukkan URL web app Apps Script dan token dari fungsi setup(). Data kekal dalam Google Sheet kau sendiri.</p>
+      <p>Ada <strong>link setup</strong>? Buka je link tu, terus masuk. Kalau takde, masukkan URL web app Apps Script dan token dari fungsi setup(). Data kekal dalam Google Sheet kau sendiri.</p>
       <div class="form-grid">
         <label>URL web app<input class="input" id="cfgUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></label>
         <label>Token<input class="input" id="cfgToken" type="password" placeholder="Token dari log setup()" autocomplete="off"></label>
@@ -905,24 +891,46 @@
     </section>`;
   }
 
+  const URL_OK = (u) => /^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(u);
+  // Connects to the Sheet and keeps the settings. Returns an error message, or '' on success.
+  async function connect(url, token) {
+    if (!URL_OK(url)) return 'URL kena berakhir dengan /exec. Salin dari Deploy > Manage deployments.';
+    if (!token) return 'Masukkan token.';
+    cfg = { url, token };
+    try {
+      const j = await post({ action: 'bootstrap' });
+      data = j.data; reindex();
+      save(LS.cfg, cfg); save(LS.data, data);
+      queue = []; save(LS.queue, queue);
+      askPersist();
+      return '';
+    } catch (e) {
+      cfg = null;
+      return /Unauthorized/.test(e.message) ? 'Token salah. Semak log setup() dalam Apps Script.' : `Gagal sambung: ${e.message}`;
+    }
+  }
+
+  /* Setup link: the URL and token ride in the link's #fragment, which browsers never send to a server
+     and which never goes into this public repo. Opening it on a new phone or browser connects in one tap. */
+  const b64u = (str) => btoa(unescape(encodeURIComponent(str))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const unb64u = (str) => decodeURIComponent(escape(atob(str.replace(/-/g, '+').replace(/_/g, '/'))));
+  function setupLink() { return `${location.origin}${location.pathname}#setup=${b64u(JSON.stringify({ u: cfg.url, t: cfg.token }))}`; }
+  function readSetupLink() {
+    const m = location.hash.match(/^#setup=([A-Za-z0-9_-]+)$/);
+    if (!m) return null;
+    history.replaceState(null, '', location.pathname + location.search); // drop the secret from the address bar and history
+    try { const o = JSON.parse(unb64u(m[1])); return o && o.u && o.t ? { url: String(o.u), token: String(o.t) } : null; } catch (e) { return null; }
+  }
+  // Ask the browser to keep this app's storage, so the connection is not wiped when space runs low.
+  function askPersist() { try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* not supported */ } }
+
   function bindSetup() {
     $('#cfgSave').onclick = async () => {
-      const url = $('#cfgUrl').value.trim(), token = $('#cfgToken').value.trim();
       const msg = $('#cfgMsg');
-      if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(url)) { msg.textContent = 'URL kena berakhir dengan /exec. Salin dari Deploy > Manage deployments.'; return; }
-      if (!token) { msg.textContent = 'Masukkan token.'; return; }
       msg.textContent = 'Menyambung...';
-      cfg = { url, token };
-      try {
-        const j = await post({ action: 'bootstrap' });
-        data = j.data; reindex();
-        save(LS.cfg, cfg); save(LS.data, data);
-        queue = []; save(LS.queue, queue);
-        render(); toast('Disambung');
-      } catch (e) {
-        cfg = null;
-        msg.textContent = /Unauthorized/.test(e.message) ? 'Token salah. Semak log setup() dalam Apps Script.' : `Gagal sambung: ${e.message}`;
-      }
+      const err = await connect($('#cfgUrl').value.trim(), $('#cfgToken').value.trim());
+      if (err) { msg.textContent = err; return; }
+      render(); toast('Disambung');
     };
     $('#cfgDemo').onclick = () => {
       cfg = { demo: true }; data = demoData(); reindex();
@@ -1447,6 +1455,7 @@
       <div class="form-grid" style="margin-top:14px">
         ${demo ? '' : '<button class="btn" id="sSync">Sync sekarang</button>'}
         ${demo ? '' : '<button class="btn ghost" id="sImport">Import penyata (PDF)</button>'}
+        ${demo ? '' : '<button class="btn ghost" id="sLink">Salin link setup</button>'}
         <button class="btn ghost" id="sCsv">Eksport transaksi (CSV)</button>
         <button class="btn ghost" id="sDisc">${demo ? 'Keluar mod demo' : 'Tukar sambungan'}</button>
       </div>
@@ -1456,6 +1465,12 @@
       if (s) s.onclick = () => { closeSheet(); sync().then(() => toast(syncError ? 'Sync gagal' : 'Sync selesai')); };
       const im = $('#sImport', sh);
       if (im) im.onclick = openImportSheet;
+      const lk = $('#sLink', sh);
+      if (lk) lk.onclick = async () => {
+        const link = setupLink();
+        try { await navigator.clipboard.writeText(link); toast('Link setup disalin. Simpan dalam Notes atau password manager, jangan share.'); }
+        catch (e) { window.prompt('Salin link setup ni. Jangan share, sesiapa yang ada link ni boleh buka data kau:', link); }
+      };
       $('#sCsv', sh).onclick = exportCsv;
       $('#sDisc', sh).onclick = () => {
         if (!demo && queue.length && !confirm(`${queue.length} perubahan belum sync akan hilang. Teruskan?`)) return;
@@ -1594,8 +1609,25 @@
 
   /* ---------- boot ---------- */
   if (data) reindex();
-  render();
-  sync();
+  const fromLink = readSetupLink();
+  if (fromLink && !(cfg && !cfg.demo && cfg.url === fromLink.url && cfg.token === fromLink.token && data)) {
+    if (cfg && !cfg.demo && queue.length) { render(); sync(); toast(`${queue.length} perubahan belum sync. Sync dulu sebelum guna link setup.`); }
+    else {
+      cfg = null; data = null; render();
+      const msg = $('#cfgMsg');
+      if (msg) msg.textContent = 'Menyambung guna link setup...';
+      connect(fromLink.url, fromLink.token).then((err) => {
+        if (err) { render(); const m2 = $('#cfgMsg'); if (m2) m2.textContent = `Link setup: ${err}`; return; }
+        render(); toast('Disambung guna link setup');
+      });
+    }
+  } else {
+    if (cfg && !cfg.demo) askPersist();
+    render();
+    sync();
+  }
+  // A setup link opened while the app is already open only changes the hash; reload so boot reads it.
+  window.addEventListener('hashchange', () => { if (/^#setup=/.test(location.hash)) location.reload(); });
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(() => { /* offline support unavailable */ });
   }
