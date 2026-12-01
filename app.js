@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '2.12.0';
+  const VERSION = '2.12.1';
   const LS = { cfg: 'kk_cfg', data: 'kk_data', queue: 'kk_queue', ui: 'kk_ui' };
   const EXP_GROUPS = [
     ['Fixed', '🏛️'], ['Household', '🏠'], ['Telco', '📱'], ['Transport', '🚗'],
@@ -816,7 +816,7 @@
           const sp = s.cats[c.id] || 0, bud = num(c.budget);
           return `<button class="ring-tile" data-act="cat-budget" data-id="${esc(c.id)}">
             ${budgetRing(sp, bud, '')}
-            <span class="rt-name">${esc(c.icon)} ${esc(c.name)}</span>
+            <span class="rt-name" title="${esc(c.name)}">${esc(c.icon)} ${esc(shortCat(c.name))}</span>
             <span class="rt-amt"><b class="money ${sp > bud ? 'neg' : ''}">${fmtShort(sp)}</b><small>/${fmtShort(bud)}</small></span>
           </button>`;
         }).join('')}</div>` : '<div class="empty">Belum set budget kategori.</div>'}
@@ -1321,6 +1321,10 @@
       };
     });
   }
+
+  // Short label for small tiles: the part before "&" when there is one, otherwise at most two words.
+  // The full name stays in the detail sheet.
+  const shortCat = (name) => String(name || '').split(/\s*&\s*/)[0].trim().split(/\s+/).slice(0, 2).join(' ');
 
   // Progress ring for one category budget: blue, amber from 85%, red when over.
   function budgetRing(spent, budget, iconTxt) {
