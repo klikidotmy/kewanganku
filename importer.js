@@ -106,7 +106,7 @@
     st.checks.push({ label: 'Jumlah masuk = TOTAL CREDIT', ok: totCr !== null && same(cr, totCr), got: cr, want: totCr });
     st.checks.push({ label: 'Jumlah keluar = TOTAL DEBIT', ok: totDr !== null && same(dr, totDr), got: dr, want: totDr });
     st.checks.push({ label: 'Baki awal + masuk - keluar = baki akhir', ok: begin !== null && ending !== null && same(r2(begin + cr - dr), ending), got: begin === null ? null : r2(begin + cr - dr), want: ending });
-    st.checks.push({ label: 'Baki berjalan setiap baris sepadan', ok: chainOk && st.rows.length > 0, detail: badRow ? `Berhenti sepadan pada ${badRow.date} ${badRow.kind}` : '' });
+    st.checks.push({ label: 'Running balance setiap baris match', ok: chainOk && st.rows.length > 0, detail: badRow ? `Tak match mula ${badRow.date} ${badRow.kind}` : '' });
     st.summary = { begin, ending, credit: totCr, debit: totDr };
     st.ok = st.checks.every((c) => c.ok);
     return st;
@@ -146,9 +146,9 @@
     st.period = st.date ? st.date.slice(0, 7) : '';
     st.checks.push({ label: 'Baki terdahulu + caj - bayaran = SUB-TOTAL', ok: prev !== null && subtotal !== null && same(r2(prev + dr - cr), subtotal), got: prev === null ? null : r2(prev + dr - cr), want: subtotal });
     if (summary) {
-      st.checks.push({ label: 'Jumlah bayaran/kredit = ringkasan penyata', ok: same(cr, summary.credit), got: cr, want: summary.credit });
+      st.checks.push({ label: 'Jumlah bayaran/kredit = summary statement', ok: same(cr, summary.credit), got: cr, want: summary.credit });
       st.checks.push({ label: 'Jumlah caj = belian + yuran + tunai', ok: same(dr, r2(summary.retail + summary.fees + summary.cash)), got: dr, want: r2(summary.retail + summary.fees + summary.cash) });
-    } else st.checks.push({ label: 'Jadual ringkasan penyata dijumpai', ok: false });
+    } else st.checks.push({ label: 'Jumpa jadual summary statement', ok: false });
     st.summary = Object.assign({ subtotal }, summary || {});
     st.ok = st.checks.every((c) => c.ok) && st.rows.length > 0;
     return st;
@@ -206,13 +206,13 @@
     if (/SPAYLATER/.test(m)) return P('cat:cat_bnpl', 'Bayar SPayLater', { commitment_id: 'com_spay', why: 'SPayLater' });
     if (/TIKTOK PAYLATER/.test(m)) return P('cat:cat_bnpl', 'Bayar TikTok PayLater', { commitment_id: 'com_tiktokpl', why: 'TikTok PayLater' });
     if (/^ATOME|APAYLATER/.test(m)) return P('cat:cat_bnpl', /TIKTOK/.test(m) ? 'Bayar Atome (TikTok Shop)' : 'Bayar Atome', { why: 'Atome' });
-    if (/MONEE CAPITAL/.test(m)) return P('cat:cat_bnpl', 'Bayar PayLater (Monee)', { conf: 'semak', why: 'Monee Capital: semak PayLater mana' });
+    if (/MONEE CAPITAL/.test(m)) return P('cat:cat_bnpl', 'Bayar PayLater (Monee)', { conf: 'semak', why: 'Monee Capital: check PayLater mana' });
     if (/SHOPEEPAY TOP ?UP|SHOPEEPAY TOPUP/.test(m)) return P('cat:cat_lain', 'Topup ShopeePay', { why: 'Topup ShopeePay' });
     if (/ANTHROPIC|CLAUDE/.test(m)) return P('cat:cat_kosaff', 'Claude (alat edit video affiliate)', { commitment_id: 'com_claude', why: 'Claude' });
     if (/SOOKA/.test(m)) return P('cat:cat_sub', 'Sooka', { commitment_id: 'com_sooka', why: 'Astro Sooka' });
     if (/TIME DOTCOM|TIMEDOTCOM|TIME FIBRE|TIME INTERNET/.test(m)) return P('cat:cat_telco', 'Time WiFi', { commitment_id: 'com_time', why: 'Time WiFi' });
     if (/YTL COMM|Y-MAX/.test(m)) return P('cat:cat_telco', 'Yes', { commitment_id: 'com_telcoabi', why: 'Yes = telco Abi' });
-    if (/\bTNB\b|TENAGA NASIONAL/.test(m)) return P('cat:cat_elektrik', 'Bil TNB', { conf: 'semak', why: 'TNB: semak rumah mak (119G) atau Amanjaya' });
+    if (/\bTNB\b|TENAGA NASIONAL/.test(m)) return P('cat:cat_elektrik', 'Bil TNB', { conf: 'semak', why: 'TNB: check rumah mak (119G) atau Amanjaya' });
     if (/AIR DARUL AMAN|SYARIKAT AIR DARUL|\bSADA\b/.test(m)) return P('cat:cat_air', 'Bil air SADA', { why: 'SADA' });
     if (/MOOMOO/.test(m)) return P(`tr:${acc}>acc_moomoo`, 'Deposit Moomoo', { why: 'Moomoo' });
     if (/VERSA/.test(m)) return P(`tr:${acc}>acc_versa`, 'Deposit Versa', { why: 'Versa' });
@@ -369,9 +369,9 @@
     if (qr && r.dir === 'out') {
       // QR merchant names are often squashed together (AYAMGORENGMAHAPRIMA), so look for food words inside them.
       if (/AYAM|KAFE|CAFE|NASI|SEAFOOD|RESTORAN|MAKAN|BURGER|KOPI|MEE|SATE|ROTI|MIXUE|KEDAIMAKAN|WARUNG|WARONG/.test(r.party.toUpperCase().replace(/[^A-Z]/g, '')) && catOk('cat_makan', 'expense')) return P('cat:cat_makan', note, { why: 'QR kedai makan' });
-      return P('cat:cat_qr', note, { conf: r.amount >= 100 ? 'semak' : 'auto', why: r.amount >= 100 ? 'QR jumlah besar: semak' : 'Bayar DuitNow QR' });
+      return P('cat:cat_qr', note, { conf: r.amount >= 100 ? 'semak' : 'auto', why: r.amount >= 100 ? 'QR jumlah besar: check' : 'Bayar DuitNow QR' });
     }
-    return P(r.dir === 'in' ? 'cat:cat_masuklain' : 'cat:cat_lain', note, { conf: 'semak', why: 'Tiada padanan' });
+    return P(r.dir === 'in' ? 'cat:cat_masuklain' : 'cat:cat_lain', note, { conf: 'semak', why: 'Takde match' });
   }
 
   // Finds an existing transaction that already records this row (same account, same amount, within 2 days).
