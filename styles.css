@@ -601,3 +601,16 @@ body.private .money { filter: blur(7px); transition: filter .2s; }
 .rt-name { font-size: 11.5px; line-height: 1.25; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ring-tile { gap: 3px; padding: 10px 4px 8px; }
 .ring { width: 60px; height: 60px; }
+
+/* ---------- category detail: planned items and spending by item ---------- */
+.field-label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.cb-items .cb-item { padding: 10px 12px; }
+.cb-item .tl-dot.on { background: var(--good); border-color: var(--good); color: var(--white); }
+.cb-item.done .t { color: var(--muted); }
+.cb-others { display: grid; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+.cb-other { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; align-items: center; font-size: 13px; }
+.cb-other .nm { font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cb-other .nm small { color: var(--muted); font-weight: 600; }
+.cb-other b { font-weight: 800; }
+.cb-other .track { grid-column: 1 / -1; position: relative; height: 5px; border-radius: 5px; background: var(--surface-2); }
+.cb-other .track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; background: var(--bad); opacity: .75; }
