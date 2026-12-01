@@ -525,3 +525,9 @@ body.private .money { filter: blur(7px); transition: filter .2s; }
 .mini b.money { color: var(--bad); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --xfer: #6EA0FF; } }
 :root[data-theme="dark"] { --xfer: #6EA0FF; }
+
+/* hero: two big numbers, Masuk and Keluar */
+.hero-compact .hc-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.hero-compact .hc-stat + .hc-stat { padding-left: 14px; }
+.hero-compact .hc-stat b { font-size: clamp(20px, 13cqw, 28px); }
+.hero-compact .hc-stat small { font-size: 12px; }

@@ -1,4 +1,4 @@
-const CACHE = 'kewanganku-v2.10.0';
+const CACHE = 'kewanganku-v2.10.1';
 const SHELL = ['./', 'index.html', 'styles.css', 'importer.js', 'app.js', 'manifest.webmanifest', 'icons/baki-192.png', 'icons/baki-512.png', 'icons/baki-touch-180.png'];
 
 self.addEventListener('install', (e) => {
@@ -37,10 +37,12 @@ self.addEventListener('fetch', (e) => {
 
   // App shell: network first so updates arrive, cache when offline.
   if (url.origin === location.origin) {
-    e.respondWith(fetch(req).then((res) => {
+    // cache: 'no-cache' revalidates with the server, so a new version shows up on the next open
+    // instead of after GitHub Pages' 10-minute browser cache runs out.
+    e.respondWith(fetch(req, { cache: 'no-cache' }).then((res) => {
       const copy = res.clone();
       caches.open(CACHE).then((c) => c.put(req, copy));
       return res;
-    }).catch(() => caches.match(req).then((hit) => hit || caches.match('index.html'))));
+    }).catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match('index.html'))));
   }
 });
