@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '2.12.1';
+  const VERSION = '2.13.0';
   const LS = { cfg: 'kk_cfg', data: 'kk_data', queue: 'kk_queue', ui: 'kk_ui' };
   const EXP_GROUPS = [
     ['Fixed', '🏛️'], ['Household', '🏠'], ['Telco', '📱'], ['Transport', '🚗'],
@@ -1356,6 +1356,20 @@
     const prev = [1, 2, 3].map((k) => shiftMonth(m, -k)).filter(monthHasData);
     const avg = prev.length ? prev.reduce((n, pm) => n + (monthStats(pm).cats[id] || 0), 0) / prev.length : null;
     const tone = left < 0 ? 'neg' : spent > pace * 1.05 && cur ? 'warn-t' : 'pos';
+    // Planned items: this month's commitments in this category, each with its own amount and status.
+    const items = monthCommitments(m).filter((x) => x.c.category_id === id && commitKind(x.c) === 'expense');
+    const planned = items.reduce((n, x) => n + num(x.target || x.c.amount || x.amount || 0), 0);
+    const itemsPaid = items.reduce((n, x) => n + (x.partial || x.flex ? x.paid : x.tx ? num(x.tx.amount) : 0), 0);
+    const linked = new Set(items.flatMap((x) => x.txs.map((t) => t.id)));
+    // Everything else spent in the category, grouped by note (shop / payee).
+    const byNote = {};
+    txs.filter((t) => !linked.has(t.id)).forEach((t) => {
+      const k = String(t.note || 'Tanpa nota').trim() || 'Tanpa nota';
+      const e = byNote[k] || (byNote[k] = { name: k, sum: 0, n: 0 });
+      e.sum += num(t.amount); e.n += 1;
+    });
+    const others = Object.values(byNote).sort((x, y) => y.sum - x.sum);
+    const otherSum = others.reduce((n, e) => n + e.sum, 0);
     openSheet(`${sheetHead(`${c.icon} ${c.name}`)}
       <div class="cb-head">${budgetRing(spent, bud, '')}
         <div class="cb-main"><div class="cb-spent money ${spent > bud ? 'neg' : ''}">${fmt(spent)}</div>
@@ -1370,6 +1384,22 @@
       <p class="hint">${left < 0 ? `Dah over ${fmt(-left)}. Cuba tahan kategori ni sampai bulan depan.`
         : cur && spent > pace * 1.05 ? `Laju sikit dari patut. Kalau nak cukup sampai hujung bulan, max ${fmt(left / daysLeft)} sehari.`
         : 'On track. Steady!'}</p>
+      ${items.length ? `<div class="field-label"><span>Senarai budget (komitmen)</span><span class="money">${fmt(itemsPaid)} / ${fmt(planned)}</span></div>
+      <div class="list cb-items">${items.map((x) => {
+        const amt = num(x.target || x.c.amount || x.amount || 0);
+        const done = x.status.k === 'paid';
+        const paidAmt = x.partial || x.flex ? x.paid : x.tx ? num(x.tx.amount) : 0;
+        return `<div class="row cb-item ${done ? 'done' : ''}">
+          <span class="tl-dot ${done ? 'on' : ''}">${done ? icon('check') : ''}</span>
+          <span class="row-main"><span class="t">${esc(x.c.name)}</span><span class="s">${esc(x.status.label)}${x.c.due_day ? `, ${x.c.due_day} hb` : ''}</span></span>
+          <span class="row-amt"><span class="money">${amt ? fmt(amt) : 'Ikut bil'}</span>${paidAmt && Math.abs(paidAmt - amt) > 0.004 ? `<small>bayar ${fmt(paidAmt)}</small>` : ''}</span>
+        </div>`;
+      }).join('')}</div>
+      ${bud ? `<p class="hint">Komitmen guna ${fmt(planned)} dari budget ${fmt(bud)}. ${bud - planned >= 0 ? `Baki ${fmt(bud - planned)} untuk belanja lain.` : `Komitmen je dah lebih budget ${fmt(planned - bud)}. Naikkan budget atau kurangkan item.`}</p>` : ''}` : ''}
+      ${others.length ? `<div class="field-label"><span>${items.length ? 'Belanja lain' : 'Belanja ikut item'}</span><span class="money">${fmt(otherSum)}</span></div>
+      <div class="cb-others">${others.slice(0, 8).map((e) => `<div class="cb-other"><span class="nm">${esc(e.name)}${e.n > 1 ? ` <small>×${e.n}</small>` : ''}</span><b class="money">${fmt(e.sum)}</b>
+        <span class="track"><i style="width:${otherSum ? (e.sum / otherSum) * 100 : 0}%"></i></span></div>`).join('')}
+        ${others.length > 8 ? `<p class="hint" style="margin:6px 0 0">+${others.length - 8} lagi dalam senarai transaksi bawah.</p>` : ''}</div>` : ''}
       <div class="field-label"><span>Transaksi bulan ni</span></div>
       ${txs.length ? `<div class="list">${txs.map(txRow).join('')}</div>` : '<div class="empty">Belum ada belanja kategori ni bulan ni.</div>'}
       <div class="btn-row one"><button class="btn ghost" id="cbEdit">Edit budget</button></div>`, (sh) => {
