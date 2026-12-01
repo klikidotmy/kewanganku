@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '2.10.0';
+  const VERSION = '2.10.1';
   const LS = { cfg: 'kk_cfg', data: 'kk_data', queue: 'kk_queue', ui: 'kk_ui' };
   const EXP_GROUPS = [
     ['Fixed', '🏛️'], ['Household', '🏠'], ['Telco', '📱'], ['Transport', '🚗'],
@@ -472,12 +472,10 @@
           <span class="live-chip">${cur ? '<i></i>Live' : 'Arkib'}</span>
         </div>
         <div class="hc-stats">
-          <div class="hc-stat"><span class="kpi-label">Belanja</span><b class="money hc-out">${fmt(s.expense)}</b>
-            <small>${budgetTotal ? `${spentPct}% budget` : 'Takde budget'}${pHas ? ' ' + deltaPill(s.expense, p.expense, false, true) : ''}</small></div>
           <div class="hc-stat"><span class="kpi-label">Masuk</span><b class="money hc-in">${fmt(s.income)}</b>
-            <small>Net <span class="money ${(s.income - s.expense) >= 0 ? 'hc-in' : 'hc-out'}">${(s.income - s.expense) > 0.004 ? '+' : ''}${fmtShort(s.income - s.expense)}</span></small></div>
-          <div class="hc-stat"><span class="kpi-label">Hutang card</span><b class="money ${usePct >= 80 ? 'hc-out' : usePct >= 50 ? 'hc-warn' : ''}">${fmt(owed)}</b>
-            <small>${lim ? `${usePct}% limit` : 'Takde limit'}</small></div>
+            <small>Net <span class="money ${(s.income - s.expense) >= 0 ? 'hc-in' : 'hc-out'}">${fmt(s.income - s.expense, true)}</span></small></div>
+          <div class="hc-stat"><span class="kpi-label">Keluar</span><b class="money hc-out">${fmt(s.expense)}</b>
+            <small>${budgetTotal ? `${spentPct}% budget` : 'Takde budget'}${pHas ? ' ' + deltaPill(s.expense, p.expense, false, true) : ''}</small></div>
         </div>
         ${paceBar(s.expense, budgetTotal, cur ? day / dim : 1)}
         <div class="hc-foot">
