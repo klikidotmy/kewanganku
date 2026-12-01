@@ -531,3 +531,4 @@ body.private .money { filter: blur(7px); transition: filter .2s; }
 .hero-compact .hc-stat + .hc-stat { padding-left: 14px; }
 .hero-compact .hc-stat b { font-size: clamp(20px, 13cqw, 28px); }
 .hero-compact .hc-stat small { font-size: 12px; }
+.hero-compact + .mini-sum { margin-top: 12px; }

@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '2.10.1';
+  const VERSION = '2.10.2';
   const LS = { cfg: 'kk_cfg', data: 'kk_data', queue: 'kk_queue', ui: 'kk_ui' };
   const EXP_GROUPS = [
     ['Fixed', '🏛️'], ['Household', '🏠'], ['Telco', '📱'], ['Transport', '🚗'],
@@ -484,11 +484,6 @@
         </div>
       </section>
 
-      <div class="section">
-        ${sectionHead('Fokus utama', 'Kena bayar', pending.length ? `${pending.length} lagi belum settle` : '', `<button class="link-btn" data-act="tab" data-tab="plan">Semua</button>`)}
-        ${pending.length ? `<div class="home-tl">${timelineHtml(m, pending.slice(0, 3))}</div>` : `<div class="empty">Semua bill ${esc(monthLabel(m))} dah settle. Steady!</div>`}
-      </div>
-
       ${credit.length || instal.length ? `<div class="mini-sum">
         ${credit.length ? `<button class="mini" data-act="tab" data-tab="accounts">
           <span class="kpi-label">Card & PayLater</span><b class="money">${fmt(owed)}</b>
@@ -499,6 +494,11 @@
           <span class="bar ok"><i style="width:${Math.min(100, instal.reduce((n, x) => n + x.done, 0) / Math.max(1, instal.reduce((n, x) => n + x.done + x.owed, 0)) * 100)}%"></i></span>
           <small>${instal.length} loan aktif</small></button>` : ''}
       </div>` : ''}
+
+      <div class="section">
+        ${sectionHead('Fokus utama', 'Kena bayar', pending.length ? `${pending.length} lagi belum settle` : '', `<button class="link-btn" data-act="tab" data-tab="plan">Semua</button>`)}
+        ${pending.length ? `<div class="home-tl">${timelineHtml(m, pending.slice(0, 3))}</div>` : `<div class="empty">Semua bill ${esc(monthLabel(m))} dah settle. Steady!</div>`}
+      </div>
 
       <div class="section">
           ${sectionHead('Terkini', 'Transaksi', '', `<button class="link-btn" data-act="tab" data-tab="tx">Semua</button>`)}
