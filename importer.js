@@ -174,15 +174,26 @@
     [/SPEED ?MART|LOTUS|MYDIN|ECONSAVE|LS MART|PASARAYA|FAMILYMART|FAMILY MART|C-MART|AEON BIG|AEON CO|\bGIANT\b|TF VALUE|BILLION|HAROLD|BREAD|7-ELEVEN|7 ELEVEN|KK SUPER|SUPERMARKET|HYPERMARKET|EKONOMART|\bECONO\b|MINI MARKET|MINIMARKET|PASAR\b/, 'cat_dapur'],
     [/MR\.? ?DIY|MR\.? ?DOLLAR|ECOSHOP|ECO SHOP|DAISO|KAISON|\bIKEA\b|STATIONERY|HARDWARE|TOOLS/, 'cat_rumah'],
     [/PETRON|SHELL|BHPETROL|BH PETROL|PETRONAS|CALTEX|\bCTX\b|FIVE STAR|PETROL|^PSS\b|\bPSS[- ]/, 'cat_minyak'],
+    [/\bGRAB\b|GRABCAR|GRAB RIDES/, ['cat_grab', 'cat_ehailing', 'cat_transport'], /grab|e-?hailing|teksi|taxi|transport|pengangkutan/i],
     [/PLUS TOLL|\bTOLL?\b|PARKING|PARKIR|SMART ?SELANGOR|FLEXI ?PARKING/, 'cat_tol'],
     [/JABATAN PENGANGKUTAN|\bJPJ|MYEG|ROADTAX|PUSPAKOM|TAYAR|TYRE|BATTERY|BATERI|WORKSHOP|BENGKEL|SERVIS|APEG/, 'cat_servis'],
     [/NETFLIX|SPOTIFY|APPLE\.COM|APPLE SERVICES|ITUNES|YOUTUBE|GOOGLE ?\*?(STORAGE|ONE|PLAY)|ASTRO|SOOKA|DISNEY|\bVIU\b/, 'cat_sub'],
     [/YTL COMM|Y-MAX|YES 4G|\bDIGI\b|CELCOM|MAXIS|HOTLINK|UMOBILE|U MOBILE|TUNE TALK|UNIFI|TM NET|TIME DOTCOM|TIMEDOTCOM|TIME FIBRE/, 'cat_telco'],
     [/TIKTOK PROMOTE|ADS\.TIKTOK|TIKTOKADS|CAPCUT|CANVA|META ADS|FACEBK|FACEBOOK ADS/, 'cat_kosaff'],
-    [/LAZADA|TIKTOK SHOP|ZALORA|UNIQLO|PADINI|\bH ?& ?M\b|\bBATA\b|SPORTS DIRECT|DECATHLON|\bPOPULAR\b|\bMPH\b|BOUTIQUE|BRANDS OUTLET|\bOPERA\b|BOSTON|NAGOYA|TEXTILE|FASHION|\bJAKEL\b|KEDAI KASUT/, 'cat_shopping'],
-    [/CINEMA|\bGSC\b|\bTGV\b|\bMBO\b|\bLFS\b|STEAM|PLAYSTATION/, 'cat_hiburan'],
+    [/LAZADA|SHOPEE(?! ?(FOOD|PAY))|TIKTOK SHOP|ZALORA|UNIQLO|PADINI|\bH ?& ?M\b|\bBATA\b|SPORTS DIRECT|DECATHLON|\bPOPULAR\b|\bMPH\b|BOUTIQUE|BRANDS OUTLET|\bOPERA\b|BOSTON|NAGOYA|TEXTILE|FASHION|\bJAKEL\b|KEDAI KASUT/, 'cat_shopping'],
+    [/CINEMA|TICKETING|\bGSC\b|\bTGV\b|\bMBO\b|\bLFS\b|STEAM|PLAYSTATION/, 'cat_hiburan'],
     [/MASJID|SURAU|INFAQ|ZAKAT|SEDEKAH|WAKAF/, 'cat_sedekah']
   ];
+
+  // A rule target is one category id, or a list of ids plus a name pattern for categories the person named themselves.
+  function ruleCat(hit, catOk, cats) {
+    const ids = [].concat(hit[1]);
+    const id = ids.find((x) => catOk(x, 'expense'));
+    if (id || !hit[2]) return id || null;
+    const c = Object.values(cats).filter((x) => x.kind === 'expense' && hit[2].test(x.name || ''))
+      .sort((a, b) => Number(a.order || 0) - Number(b.order || 0))[0];
+    return c ? c.id : null;
+  }
 
   // Rules on a merchant / biller name, shared by UOB card rows and Maybank debit card or FPX rows.
   function merchantRule(name, bank, amount) {
@@ -320,7 +331,7 @@
     return `${r.dir === 'in' ? 'Dari' : 'Kepada'} ${title(r.party || r.kind)}${r.memo ? ` (${r.memo})` : ''}`;
   }
 
-  function classifyRow(st, r, hist, catOk) {
+  function classifyRow(st, r, hist, catOk, cats) {
     const rule = st.bank === 'uob' ? ruleUob(r) : ruleMaybank(r);
     if (rule && rule.conf === 'auto') return rule;
     const note = (rule && rule.note) || noteFor(st, r);
@@ -344,7 +355,9 @@
     if (r.dir === 'out') {
       const text = `${note} ${st.bank === 'mbb' ? r.party : r.merchant}`.toUpperCase();
       const hit = SHOP_RULES.find(([re]) => re.test(text));
-      if (hit && catOk(hit[1], 'expense')) return P(`cat:${hit[1]}`, note, { why: 'Kata kunci kedai' });
+      const hitCat = hit && ruleCat(hit, catOk, cats || {});
+      if (hitCat) return P(`cat:${hitCat}`, note, { why: 'Kata kunci kedai' });
+      if (hit && hit[2]) return P('cat:cat_lain', note, { conf: 'semak', why: 'Grab: tiada kategori transport/e-hailing dalam app, cipta satu dalam kumpulan Transport' });
     }
     const person = st.bank === 'mbb' && !merchantName(r);
     const qr = person && /\b(MAE QR|DUITNOW QR|QR PAY)\b/.test(r.raw.toUpperCase());
@@ -412,11 +425,36 @@
     const used = new Set();
     const already = (ctx.transactions || []).filter((t) => t.source === source).length;
     const items = st.rows.map((r) => {
-      const p = valid(Object.assign(classifyRow(st, r, hist, catOk), { row: r }));
+      const p = valid(Object.assign(classifyRow(st, r, hist, catOk, cats), { row: r }));
       const dup = p.sel === 'skip' ? null : findDup(st, r, p, ctx.transactions, used);
       return Object.assign({ row: r, id: `imp_${st.bank}${st.period.replace('-', '')}_${hash(`${r.idx}|${r.date}|${r.amount}|${r.raw}`)}`, include: p.sel !== 'skip' && !dup, dup }, p);
     });
+    pairRefunds(items);
     return { source, already, items };
+  }
+
+  // A card credit that refunds a charge on the same statement (same merchant, same amount, charged on or before the
+  // refund date) cancels it out. Neither is recorded, so the refund is not counted as income and the card balance
+  // still ends right. Rows already in the app are left alone.
+  function pairRefunds(items) {
+    const key = (it) => norm(it.row.merchant || it.row.party || it.row.kind);
+    const taken = new Set();
+    items.forEach((rf) => {
+      if (rf.row.dir !== 'in' || rf.sel === 'skip' || rf.dup) return;
+      let best = null;
+      items.forEach((ch) => {
+        if (ch.row.dir !== 'out' || ch.dup || taken.has(ch) || !same(ch.row.amount, rf.row.amount)) return;
+        if (key(ch) !== key(rf) || ch.row.date > rf.row.date) return;
+        const dd = Date.parse(rf.row.date) - Date.parse(ch.row.date);
+        if (!best || dd < best.dd) best = { ch, dd };
+      });
+      if (!best) return;
+      const ch = best.ch;
+      taken.add(ch);
+      const d = (x) => x.row.date.slice(8, 10) + '/' + x.row.date.slice(5, 7);
+      Object.assign(ch, { sel: 'skip', include: false, conf: 'auto', refunded: true, why: `Dibatalkan oleh refund ${d(rf)}, tak direkod` });
+      Object.assign(rf, { sel: 'skip', include: false, conf: 'auto', refunded: true, why: `Refund untuk caj ${d(ch)}, kedua-dua tak direkod` });
+    });
   }
 
   // Turns one reviewed item into Transactions rows.
