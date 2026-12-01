@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '2.10.2';
+  const VERSION = '2.11.0';
   const LS = { cfg: 'kk_cfg', data: 'kk_data', queue: 'kk_queue', ui: 'kk_ui' };
   const EXP_GROUPS = [
     ['Fixed', '🏛️'], ['Household', '🏠'], ['Telco', '📱'], ['Transport', '🚗'],
@@ -697,27 +697,42 @@
     const [cy, cm] = clearBy.split('-').map(Number), [ny, nm] = now.split('-').map(Number);
     const monthsLeft = Math.max(1, (cy - ny) * 12 + (cm - nm) + 1);
     goals.push({
+      label: 'PayLater', sub: `clear sebelum ${shortMonth(clearBy)} ${clearBy.slice(0, 4)}`,
       title: `Clear PayLater sebelum ${monthLabel(clearBy)}`,
       big: fmt(bnplOwed), status: bnplOwed < 0.01 ? ['good', 'Settle'] : ['warn', `${monthsLeft} bulan lagi`],
       pct: null, text: bnplOwed < 0.01 ? 'PayLater dah clear.' : `Kena kurangkan ${money(bnplOwed / monthsLeft)} sebulan, dan jangan tambah PayLater baru.`
     });
-    // 2. Card utilisation
-    const cards = accounts().filter((a) => a.type === 'card' && num(a.credit_limit));
+    // 2. Card use: a ringgit cap (plan_card_max_amount) when set, else a share of the total limit (plan_card_util_max).
+    const cards = accounts().filter((a) => a.type === 'card');
     const cardOwed = cards.reduce((n, a) => n + Math.max(0, -(b[a.id] || 0)), 0);
     const cardLim = cards.reduce((n, a) => n + num(a.credit_limit), 0);
-    const util = cardLim ? cardOwed / cardLim : 0;
-    const maxU = num(setting('plan_card_util_max', 0.6));
-    goals.push({
-      title: `Guna credit card bawah ${Math.round(maxU * 100)}% limit`,
-      big: `${Math.round(util * 100)}%`, status: util <= maxU ? ['good', 'Dalam limit'] : ['bad', 'Over'],
-      pct: util * 100, marker: maxU * 100,
-      text: `${money(cardOwed)} daripada ${money(cardLim)}. Bayar full setiap statement supaya takde interest.`
-    });
+    const cap = num(setting('plan_card_max_amount', 0));
+    if (cap > 0) {
+      const usePct = (cardOwed / cap) * 100;
+      goals.push({
+        label: 'Guna card', sub: `max ${fmtShort(cap)}`,
+        title: `Hutang credit card max ${fmt(cap)}`,
+        big: fmt(cardOwed), status: cardOwed > cap ? ['bad', `Over ${fmtShort(cardOwed - cap)}`] : usePct >= 85 ? ['warn', `Tinggal ${fmtShort(cap - cardOwed)}`] : ['good', `Tinggal ${fmtShort(cap - cardOwed)}`],
+        pct: usePct, marker: null,
+        text: `${money(cardOwed)} dari max ${money(cap)} (${cards.map((a) => a.name).join(', ')}). Bayar full setiap statement supaya takde interest.`
+      });
+    } else {
+      const util = cardLim ? cardOwed / cardLim : 0;
+      const maxU = num(setting('plan_card_util_max', 0.6));
+      goals.push({
+        label: 'Guna card', sub: `sasaran bawah ${Math.round(maxU * 100)}%`,
+        title: `Guna credit card bawah ${Math.round(maxU * 100)}% limit`,
+        big: `${Math.round(util * 100)}%`, status: util <= maxU ? ['good', 'Dalam limit'] : ['bad', 'Over'],
+        pct: util * 100, marker: maxU * 100,
+        text: `${money(cardOwed)} daripada ${money(cardLim)}. Bayar full setiap statement supaya takde interest.`
+      });
+    }
     // 3. Fixed commitments vs stable income
     const fixed = monthCommitments(now).filter((x) => commitKind(x.c) === 'expense' && x.amount).reduce((n, x) => n + x.amount, 0);
     const stable = num(setting('plan_stable_income', 0));
     const ratio = stable ? fixed / stable : 0;
     goals.push({
+      label: 'Komitmen tetap', sub: 'vs gaji + komisen, bawah 70%',
       title: 'Komitmen tetap vs gaji + komisen',
       big: `${Math.round(ratio * 100)}%`, status: !stable ? ['na', 'Takde data'] : ratio <= 0.7 ? ['good', 'Safe'] : ratio <= 0.9 ? ['warn', 'Ketat'] : ['bad', 'Tak cukup'],
       pct: ratio * 100, marker: 70,
@@ -728,6 +743,7 @@
     const ids = String(setting('plan_emergency_accounts', '')).split(',').map((x) => x.trim()).filter(Boolean);
     const have = ids.reduce((n, id) => n + Math.max(0, b[id] || 0), 0);
     goals.push({
+      label: 'Emergency fund', sub: `target ${fmtShort(target)}`,
       title: `Emergency fund ${fmt(target)}`,
       big: ids.length ? fmt(have) : '–', status: !ids.length ? ['na', 'Belum pilih akaun'] : have >= target ? ['good', 'Cukup'] : ['warn', `${Math.round((have / target) * 100)}%`],
       pct: ids.length ? (have / target) * 100 : null,
@@ -748,62 +764,62 @@
     const groupMax = Math.max(1, ...EXP_GROUPS.map(([g]) => s.groups[g] || 0));
     const gBud = {};
     categories('expense').forEach((c) => { if (num(c.budget)) gBud[c.group] = (gBud[c.group] || 0) + num(c.budget); });
+    const pendingC = commits.filter((x) => x.status.k !== 'paid');
+    const doneC = commits.filter((x) => x.status.k === 'paid');
+    const groupsUsed = EXP_GROUPS.filter(([g]) => (s.groups[g] || 0) > 0.004);
+    const barOf = (g) => (g.pct !== null && g.pct !== undefined ? `<span class="track"><i style="width:${Math.min(100, g.pct)}%;background:${g.status[0] === 'bad' ? 'var(--bad)' : g.status[0] === 'good' ? 'var(--good)' : 'var(--bar)'}"></i>${g.marker ? `<u style="left:${g.marker}%"></u>` : ''}</span>` : '');
     return `
-      ${sectionHead('Pelan kewangan', 'Target utama', 'Auto kira dari baki dan komitmen sekarang')}
-      <div class="goals">${planGoals().map((g) => `
-        <div class="goal">
-          <div class="goal-top"><h4>${esc(g.title)}</h4><span class="status ${g.status[0]}">${esc(g.status[1])}</span></div>
-          <div class="big money">${g.big}</div>
-          ${g.pct !== null && g.pct !== undefined ? `<div class="rank-row" style="display:block"><span class="track" style="display:block"><i style="width:${Math.min(100, g.pct)}%;background:${g.status[0] === 'bad' ? 'var(--bad)' : g.status[0] === 'good' ? 'var(--good)' : 'var(--bar)'}"></i>${g.marker ? `<u style="left:${g.marker}%"></u>` : ''}</span></div>` : ''}
+      ${sectionHead('Pelan kewangan', 'Target utama', 'Tekan untuk detail')}
+      <div class="goal-grid">${planGoals().map((g) => `
+        <details class="goal-tile st-${g.status[0]}">
+          <summary>
+            <span class="gt-label">${esc(g.label)}</span>
+            <span class="gt-big money">${g.big}</span>
+            <span class="status ${g.status[0]}">${esc(g.status[1])}</span>
+            ${barOf(g)}
+            <span class="gt-sub">${esc(g.sub)}</span>
+          </summary>
           <p>${g.text}</p>
-        </div>`).join('')}
+        </details>`).join('')}
       </div>
-      <div class="card" style="margin-top:12px">
-        <div class="card-head"><h3>Rules duit</h3></div>
+      <details class="card rules-card">
+        <summary><h3>Rules duit</h3><span class="faint">3 rules</span></summary>
         <ul class="rules">
           <li><span class="n">1</span><span><b>Gaji + komisen KLIKI</b> untuk komitmen tetap: loan, PTPTN, bil, isteri, Coway.</span></li>
           <li><span class="n">2</span><span><b>Komisen affiliate</b> untuk belanja harian dan bayar baki PayLater.</span></li>
           <li><span class="n">3</span><span><b>Takde PayLater baru</b> sampai semua baki clear. Card UOB bayar full setiap 19hb.</span></li>
         </ul>
+      </details>
+
+      <div class="section">
+        ${sectionHead('', 'Jadual bill', `${doneC.length}/${commits.length} settle, ${esc(monthLabel(m))}`, `<button class="link-btn" data-act="manage-commit">Urus</button>`)}
+        <div class="progress-line"><span>Dah bayar <b class="money">${fmt(paid)}</b></span><span>dari <span class="money">${fmt(total)}</span></span></div>
+        <div class="bar ok" style="margin-bottom:12px"><i style="width:${total ? Math.min(100, (paid / total) * 100) : 0}%"></i></div>
+        ${!commits.length ? '<div class="empty">Takde komitmen aktif bulan ni.</div>'
+          : `${pendingC.length ? `<div class="home-tl">${timelineHtml(m, pendingC)}</div>` : `<div class="empty">Semua bill ${esc(monthLabel(m))} dah settle. Steady!</div>`}
+            ${doneC.length ? `<details class="done-bills"><summary>Dah settle (${doneC.length})</summary><div class="home-tl">${timelineHtml(m, doneC)}</div></details>` : ''}`}
       </div>
 
       <div class="section">
-        ${sectionHead('', 'Jadual bill', esc(monthLabel(m)), `<button class="link-btn" data-act="manage-commit">Urus</button>`)}
-        <div class="progress-line"><span>Dah bayar <b class="money">${fmt(paid)}</b></span><span>daripada <span class="money">${fmt(total)}</span></span></div>
-        <div class="bar ok" style="margin-bottom:14px"><i style="width:${total ? Math.min(100, (paid / total) * 100) : 0}%"></i></div>
-        ${commits.length ? timelineHtml(m, commits) : '<div class="empty">Takde komitmen aktif bulan ni.</div>'}
+        ${sectionHead('', 'Belanja ikut kumpulan', s.expense > 0.004 ? 'Tekan kumpulan untuk tengok transaksi' : '', `<span class="aside money neg">${fmt(s.expense)}</span>`)}
+        ${groupsUsed.length ? `<div class="card">
+          <div class="stack-bar">${groupsUsed.map(([g]) => `<i style="width:${((s.groups[g] || 0) / s.expense) * 100}%;background:${GROUP_COLORS[g]}"></i>`).join('')}</div>
+          <div class="group-chips">${groupsUsed.sort((x, y) => (s.groups[y[0]] || 0) - (s.groups[x[0]] || 0)).map(([g, e]) => {
+            const v = s.groups[g] || 0, bud = gBud[g] || 0;
+            return `<button class="gchip" data-act="group" data-g="${esc(g)}"><span class="sw-dot" style="background:${GROUP_COLORS[g]}"></span><span class="gn">${e} ${esc(g)}</span><b class="money ${bud && v > bud ? 'neg' : ''}">${fmtShort(v)}</b>${bud ? `<small>/${fmtShort(bud)}</small>` : ''}</button>`;
+          }).join('')}</div></div>` : '<div class="empty">Belum ada belanja bulan ni.</div>'}
       </div>
 
       <div class="section">
-        ${sectionHead('', 'Belanja ikut kumpulan', 'Garis kecil = budget kumpulan', `<span class="aside">${money(s.expense)}</span>`)}
-        <div class="card"><div class="rank">${EXP_GROUPS.map(([g, e]) => {
-          const v = s.groups[g] || 0, bud = gBud[g] || 0, scale = Math.max(groupMax, bud);
-          return `<button class="rank-row" data-act="group" data-g="${esc(g)}">
-            <span class="nm"><span class="sw-dot" style="background:${GROUP_COLORS[g]}"></span><span>${e} ${esc(g)}</span></span>
-            <span class="am money">${fmt(v)}${bud ? `<small>budget ${fmtShort(bud)}</small>` : ''}</span>
-            <span class="track"><i style="width:${(v / scale) * 100}%;background:${v > bud && bud ? 'var(--bad)' : GROUP_COLORS[g]}"></i>${bud ? `<u style="left:${(bud / scale) * 100}%"></u>` : ''}</span>
-          </button>`;
-        }).join('')}</div></div>
-      </div>
-
-      <div class="grid-2">
-        <div class="section">
-          ${sectionHead('', 'Budget ikut kategori', `${money(s.expense)} daripada ${money(budTotal)}`, `<button class="link-btn" data-act="manage-budget">Edit</button>`)}
-          ${budgeted.length ? `<div class="card"><div class="rank">${budgeted.map((c) => {
-            const sp = s.cats[c.id] || 0, bud = num(c.budget), pct = (sp / bud) * 100;
-            return `<div class="rank-row">
-              <span class="nm"><span>${esc(c.icon)}</span><span>${esc(c.name)}</span></span>
-              <span class="am"><span class="money ${sp > bud ? 'neg' : ''}">${fmt(sp)}</span><small>/ ${fmtShort(bud)}</small></span>
-              <span class="track"><i style="width:${Math.min(100, pct)}%;background:${sp > bud ? 'var(--bad)' : pct > 85 ? 'var(--warn)' : 'var(--bar)'}"></i></span>
-            </div>`;
-          }).join('')}</div></div>` : '<div class="empty">Belum set budget kategori.</div>'}
-        </div>
-        <div class="section">
-          ${sectionHead('', 'Pendapatan ikut sumber', '', `<span class="aside pos money">${fmt(s.income)}</span>`)}
-          ${categories('income').filter((c) => s.cats[c.id]).length ? `<div class="list">${categories('income').filter((c) => s.cats[c.id]).map((c) => `<div class="row"><span class="row-ico">${esc(c.icon)}</span>
-            <span class="row-main"><span class="t">${esc(c.name)}</span><span class="s">${esc(c.group)}, ${Math.round((s.cats[c.id] / s.income) * 100)}%</span></span>
-            <span class="row-amt pos">${money(s.cats[c.id])}</span></div>`).join('')}</div>` : '<div class="empty">Belum ada duit masuk bulan ni.</div>'}
-        </div>
+        ${sectionHead('', 'Budget ikut kategori', `${money(s.expense)} dari ${money(budTotal)}`, `<button class="link-btn" data-act="manage-budget">Edit</button>`)}
+        ${budgeted.length ? `<div class="card"><div class="rank rank-tight">${budgeted.map((c) => {
+          const sp = s.cats[c.id] || 0, bud = num(c.budget), pct = (sp / bud) * 100;
+          return `<div class="rank-row">
+            <span class="nm"><span>${esc(c.icon)}</span><span>${esc(c.name)}</span></span>
+            <span class="am"><span class="money ${sp > bud ? 'neg' : ''}">${fmt(sp)}</span><small> / ${fmtShort(bud)}</small></span>
+            <span class="track"><i style="width:${Math.min(100, pct)}%;background:${sp > bud ? 'var(--bad)' : pct > 85 ? 'var(--warn)' : 'var(--bar)'}"></i></span>
+          </div>`;
+        }).join('')}</div></div>` : '<div class="empty">Belum set budget kategori.</div>'}
       </div>`;
   }
 

@@ -532,3 +532,43 @@ body.private .money { filter: blur(7px); transition: filter .2s; }
 .hero-compact .hc-stat b { font-size: clamp(20px, 13cqw, 28px); }
 .hero-compact .hc-stat small { font-size: 12px; }
 .hero-compact + .mini-sum { margin-top: 12px; }
+
+/* ---------- compact Budget tab ---------- */
+.goal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 720px) { .goal-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.goal-tile { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); min-width: 0; }
+.goal-tile[open] { grid-column: 1 / -1; }
+.goal-tile summary { list-style: none; cursor: pointer; display: flex; flex-direction: column; gap: 4px; padding: 12px; }
+.goal-tile summary::-webkit-details-marker { display: none; }
+.goal-tile .gt-label { font-size: 12px; font-weight: 700; color: var(--muted); }
+.goal-tile .gt-big { font-size: 19px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.goal-tile .status { align-self: flex-start; font-size: 10.5px; padding: 2px 7px; }
+.goal-tile .gt-sub { font-size: 11px; color: var(--muted); }
+.goal-tile .track { position: relative; display: block; height: 6px; border-radius: 6px; background: var(--surface-2); margin: 2px 0; }
+.goal-tile .track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; }
+.goal-tile .track u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text-2); opacity: .6; }
+.goal-tile p { margin: 0; padding: 0 12px 12px; font-size: 12.5px; color: var(--text-2); }
+.goal-tile.st-bad .gt-big { color: var(--bad); }
+.goal-tile.st-good .gt-big { color: var(--good); }
+.rules-card { margin-top: 10px; padding: 0; }
+.rules-card summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; }
+.rules-card summary::-webkit-details-marker { display: none; }
+.rules-card summary h3 { margin: 0; font-size: 14px; }
+.rules-card summary::after { content: '\203A'; font-size: 20px; color: var(--muted); transition: transform .2s; margin-left: 8px; }
+.rules-card[open] summary::after { transform: rotate(90deg); }
+.rules-card summary .faint { margin-left: auto; font-size: 12px; }
+.rules-card .rules { margin: 0; padding: 0 14px 14px; }
+.done-bills { margin-top: 10px; }
+.done-bills summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--muted); padding: 6px 2px; list-style: none; }
+.done-bills summary::-webkit-details-marker { display: none; }
+.done-bills summary::before { content: '\203A  '; display: inline-block; transition: transform .2s; }
+.done-bills[open] summary::before { transform: rotate(90deg); }
+.done-bills .home-tl { margin-top: 6px; }
+.stack-bar { display: flex; height: 12px; border-radius: 8px; overflow: hidden; gap: 2px; background: var(--surface-2); }
+.stack-bar i { display: block; height: 100%; }
+.group-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.gchip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: var(--surface-2); font-size: 12.5px; font-weight: 600; }
+.gchip b { font-weight: 800; }
+.gchip small { font-size: 11px; color: var(--muted); font-weight: 600; }
+.rank-tight { gap: 10px; }
+.rank-tight .am small { display: inline; margin-left: 2px; }
