@@ -169,3 +169,126 @@ function ensureTabs_() {
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
+
+/* ===================== Telegram reminders =====================
+ * Script Properties (Project Settings > Script Properties), never in this repo:
+ *   TELEGRAM_BOT_TOKEN   bot token from @BotFather
+ *   TELEGRAM_CHAT_ID     e.g. -100xxxxxxxxxx for a group
+ *   TELEGRAM_THREAD_ID   topic id inside the group (optional)
+ * Then run testTelegram() once, and installReminders() once.
+ *  - dailyDigest(): every morning, bills due / overdue, budgets near or over, card debt vs cap.
+ *  - processNotify(): every 5 minutes, sends rows added to the "Notify" tab (message in column B)
+ *    and stamps column C, so anything (including Claude) can queue a reminder by adding a row.
+ */
+const NOTIFY_TAB = 'Notify';
+
+function tgEsc_(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function rm_(n) { return 'RM' + Number(n || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+
+function sendTelegram_(html) {
+  const p = PropertiesService.getScriptProperties();
+  const token = p.getProperty('TELEGRAM_BOT_TOKEN'), chat = p.getProperty('TELEGRAM_CHAT_ID'), thread = p.getProperty('TELEGRAM_THREAD_ID');
+  if (!token || !chat) throw new Error('TELEGRAM_BOT_TOKEN atau TELEGRAM_CHAT_ID belum diisi dalam Script Properties');
+  const payload = { chat_id: chat, text: html, parse_mode: 'HTML', disable_web_page_preview: true };
+  if (thread) payload.message_thread_id = Number(thread);
+  const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
+    method: 'post', contentType: 'application/json', payload: JSON.stringify(payload), muteHttpExceptions: true
+  });
+  const j = JSON.parse(res.getContentText() || '{}');
+  if (!j.ok) throw new Error('Telegram: ' + (j.description || res.getResponseCode()));
+  return j.result && j.result.message_id;
+}
+
+function testTelegram() {
+  const id = sendTelegram_('✅ <b>baki.</b> dah connect dengan Telegram. Reminder kewangan akan masuk topik ni.');
+  Logger.log('Hantar OK, message_id ' + id);
+}
+
+/** Run once: creates the Notify tab and the two time triggers (removes old copies first). */
+function installReminders() {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(NOTIFY_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(NOTIFY_TAB);
+    sh.getRange(1, 1, 1, 3).setValues([['created_at', 'message', 'sent_at']]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (['dailyDigest', 'processNotify'].indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('dailyDigest').timeBased().everyDays(1).atHour(8).inTimezone(TZ).create();
+  ScriptApp.newTrigger('processNotify').timeBased().everyMinutes(5).create();
+  Logger.log('Trigger dipasang: dailyDigest (8 pagi) dan processNotify (setiap 5 minit)');
+}
+
+function processNotify() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(NOTIFY_TAB);
+  if (!sh || sh.getLastRow() < 2) return;
+  const vals = sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues();
+  vals.forEach(function (r, i) {
+    if (!r[1] || r[2]) return;
+    try {
+      sendTelegram_('🔔 ' + tgEsc_(r[1]));
+      sh.getRange(i + 2, 3).setValue(new Date().toISOString());
+    } catch (e) {
+      sh.getRange(i + 2, 3).setValue('ERROR: ' + String(e.message || e).slice(0, 200));
+    }
+  });
+}
+
+/** Morning summary. Sends nothing on a day with nothing to say. */
+function dailyDigest() {
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  const month = today.slice(0, 7), day = Number(today.slice(8, 10));
+  const tx = readTab_('Transactions'), accs = readTab_('Accounts'), cats = readTab_('Categories'), coms = readTab_('Commitments');
+  const settings = readTab_('Settings').reduce(function (o, r) { o[r.key] = r.value; return o; }, {});
+  const num = function (v) { const n = Number(v); return isFinite(n) ? n : 0; };
+  const payMonth = function (t) { const f = String(t.for_month || '').slice(0, 7); return /^\d{4}-\d{2}$/.test(f) ? f : String(t.date).slice(0, 7); };
+  const lines = [];
+
+  // Bills: overdue, today, tomorrow (expense and transfer commitments not yet recorded this month)
+  const bills = { late: [], today: [], tomorrow: [] };
+  coms.forEach(function (c) {
+    if (c.active === false || (c.kind || 'expense') === 'income') return;
+    if (c.start_month && String(c.start_month) > month) return;
+    if (c.end_month && String(c.end_month) < month) return;
+    const due = num(c.due_day);
+    if (!due) return;
+    const paid = tx.some(function (t) { return t.commitment_id === c.id && payMonth(t) === month; });
+    if (paid) return;
+    const label = tgEsc_(c.name) + (num(c.amount) ? ' ' + rm_(c.amount) : '');
+    if (due < day) bills.late.push(label + ' (' + due + 'hb)');
+    else if (due === day) bills.today.push(label);
+    else if (due === day + 1) bills.tomorrow.push(label);
+  });
+  if (bills.late.length) lines.push('⚠️ <b>Lambat bayar</b>\n• ' + bills.late.join('\n• '));
+  if (bills.today.length) lines.push('📌 <b>Kena bayar hari ni</b>\n• ' + bills.today.join('\n• '));
+  if (bills.tomorrow.length) lines.push('🗓 <b>Esok</b>\n• ' + bills.tomorrow.join('\n• '));
+
+  // Budgets at 85% or more this month
+  const spent = {};
+  tx.forEach(function (t) { if (t.type === 'expense' && String(t.date).slice(0, 7) === month) spent[t.category_id] = (spent[t.category_id] || 0) + num(t.amount); });
+  const hot = cats.filter(function (c) { return !c.archived && c.kind === 'expense' && num(c.budget) > 0 && (spent[c.id] || 0) >= num(c.budget) * 0.85; })
+    .map(function (c) { const s = spent[c.id] || 0, b = num(c.budget); return (s > b ? '🔴 ' : '🟠 ') + tgEsc_(c.name) + ' ' + rm_(s) + ' / ' + rm_(b); });
+  if (hot.length) lines.push('💸 <b>Budget</b>\n' + hot.join('\n'));
+
+  // Card debt against the cap
+  const cap = num(settings.plan_card_max_amount);
+  if (cap > 0) {
+    const open = String(settings.opening_date || '').slice(0, 10);
+    const bal = {};
+    accs.forEach(function (a) { bal[a.id] = num(a.opening_balance); });
+    tx.forEach(function (t) {
+      if (open && String(t.date) < open) return;
+      const a = num(t.amount);
+      if (t.type === 'expense') bal[t.account_id] = (bal[t.account_id] || 0) - a;
+      else if (t.type === 'income' || t.type === 'adjust') bal[t.account_id] = (bal[t.account_id] || 0) + a;
+      else if (t.type === 'transfer') { bal[t.account_id] = (bal[t.account_id] || 0) - a; if (t.to_account_id) bal[t.to_account_id] = (bal[t.to_account_id] || 0) + a; }
+    });
+    const owed = accs.filter(function (a) { return a.type === 'card' && !a.archived; }).reduce(function (n, a) { return n + Math.max(0, -(bal[a.id] || 0)); }, 0);
+    if (owed >= cap * 0.85) lines.push((owed > cap ? '🔴' : '🟠') + ' <b>Hutang card</b> ' + rm_(owed) + ' / max ' + rm_(cap));
+  }
+
+  if (!lines.length) return;
+  sendTelegram_('☀️ <b>baki. ' + Utilities.formatDate(new Date(), TZ, 'd MMM') + '</b>\n\n' + lines.join('\n\n'));
+}

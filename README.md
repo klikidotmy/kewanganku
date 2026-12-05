@@ -27,6 +27,22 @@ Kemas kini kod Apps Script nanti: Deploy > Manage deployments > edit > Version: 
 
 Kalau token bocor, jalankan `rotateToken()` dan masukkan token baru dalam app.
 
+## Reminder Telegram (pilihan)
+
+Apps Script boleh hantar reminder ke Telegram sendiri, walaupun app dan komputer tertutup.
+
+1. Apps Script > Project Settings > **Script Properties**, tambah:
+   - `TELEGRAM_BOT_TOKEN`: token bot dari @BotFather
+   - `TELEGRAM_CHAT_ID`: ID chat atau group (group bermula `-100`)
+   - `TELEGRAM_THREAD_ID`: ID topik dalam group (pilihan)
+2. Tampal `apps-script/Code.gs` terkini, simpan, kemudian Deploy > Manage deployments > edit > Version: New version.
+3. Pilih fungsi `testTelegram` dan tekan Run. Mesej ujian patut masuk Telegram.
+4. Pilih fungsi `installReminders` dan tekan Run (sekali sahaja). Ia buat tab **Notify** dan dua trigger:
+   - `dailyDigest` setiap hari pukul 8 pagi: bil lambat, bil hari ni dan esok, budget 85% ke atas, hutang card berbanding `plan_card_max_amount`. Tak hantar apa-apa kalau semua ok.
+   - `processNotify` setiap 5 minit: hantar setiap baris baru dalam tab Notify (mesej dalam lajur B) dan cop masa dalam lajur C.
+
+Token bot tak pernah masuk repo ni atau app.
+
 ## Struktur Sheet
 
 | Tab | Isi |
