@@ -292,3 +292,37 @@ function dailyDigest() {
   if (!lines.length) return;
   sendTelegram_('☀️ <b>baki. ' + Utilities.formatDate(new Date(), TZ, 'd MMM') + '</b>\n\n' + lines.join('\n\n'));
 }
+
+// ---------- Personal watchers (other personal Sheets, same Telegram topic) ----------
+
+const BANGSO_STALE_DAYS = 8; // bangso. data is refreshed every Monday
+
+/**
+ * Warns when the last date in tab "harian" of Bangso TikTok DB is older than BANGSO_STALE_DAYS.
+ * Needs Script Property BANGSO_SHEET_ID (the Sheet ID, kept out of the public repo).
+ */
+function checkBangsoData() {
+  const id = PropertiesService.getScriptProperties().getProperty('BANGSO_SHEET_ID');
+  if (!id) throw new Error('Set Script Property BANGSO_SHEET_ID');
+  const sh = SpreadsheetApp.openById(id).getSheetByName('harian');
+  if (!sh || sh.getLastRow() < 2) return sendTelegram_('📊 <b>bangso.</b> Tab harian kosong atau hilang.');
+  const last = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues()
+    .map(function (r) { return r[0] instanceof Date ? Utilities.formatDate(r[0], TZ, 'yyyy-MM-dd') : String(r[0]).slice(0, 10); })
+    .filter(function (d) { return /^\d{4}-\d{2}-\d{2}$/.test(d); })
+    .sort().pop();
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  const days = last ? Math.round((Date.parse(today) - Date.parse(last)) / 86400000) : Infinity;
+  Logger.log('bangso. harian terakhir ' + last + ' (' + days + ' hari)');
+  if (days <= BANGSO_STALE_DAYS) return;
+  sendTelegram_('📊 <b>bangso.</b> Data TikTok basi: tarikh terakhir dalam tab harian ' + (last || 'tiada') +
+    (isFinite(days) ? ' (' + days + ' hari lepas)' : '') + '. Export TikTok Studio dan kemas kini Sheet.');
+}
+
+/** Run once: daily 9am trigger for checkBangsoData (removes old copies first). */
+function installBangsoCheck() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'checkBangsoData') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('checkBangsoData').timeBased().everyDays(1).atHour(9).inTimezone(TZ).create();
+  Logger.log('Trigger dipasang: checkBangsoData (9 pagi)');
+}
