@@ -449,13 +449,16 @@
     const dim = new Date(y, mo, 0).getDate();
     const cur = isCurMonth(m);
     const day = cur ? Number(todayStr().slice(8, 10)) : dim;
-    const remain = budgetTotal - s.expense;
-    const perDay = remain / Math.max(1, dim - day + 1);
     const credit = accounts().filter((a) => a.group === 'credit');
     const owed = credit.reduce((n, a) => n + Math.max(0, -(b[a.id] || 0)), 0);
     const lim = credit.reduce((n, a) => n + num(a.credit_limit), 0);
     const commits = monthCommitments(m);
     const outs = commits.filter((x) => commitKind(x.c) !== 'income');
+    // Bills still to come this month (auto debit included) are already spoken for, so they leave the spendable figure.
+    const billsLeft = outs.filter((x) => commitKind(x.c) === 'expense' && x.status.k !== 'paid')
+      .reduce((n, x) => n + (x.partial ? x.owed : (x.amount || 0)), 0);
+    const remain = budgetTotal - s.expense - billsLeft;
+    const perDay = remain / Math.max(1, dim - day + 1);
     const paidN = outs.filter((x) => x.status.k === 'paid').length;
     const pending = commits.filter((x) => x.status.k !== 'paid');
     const saving = savingsOf(m);
@@ -484,6 +487,7 @@
         <div class="hh-sub">${hasBudget
           ? (remain >= 0 ? (cur ? `${money(perDay)} sehari, ${daysLeft} hari lagi` : `dari budget ${money(budgetTotal)}`) : `dari budget ${money(budgetTotal)}`)
           : 'Masuk tolak keluar'}</div>
+        ${hasBudget && billsLeft > 0 ? `<div class="hh-note">Dah tolak bil belum bayar ${money(billsLeft)}</div>` : ''}
         ${hasBudget ? paceBar(s.expense, budgetTotal, cur ? day / dim : 1) : ''}
         <div class="hh-row">
           <div><span>Masuk</span><b class="money hc-in">${fmt(s.income)}</b></div>

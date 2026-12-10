@@ -636,6 +636,7 @@ body.private .money { filter: blur(7px); transition: filter .2s; }
 .hh-label { font-size: 13px; font-weight: 700; color: var(--on-dark-78); letter-spacing: .01em; }
 .hh-big { font-size: clamp(26px, 8vw, 32px); font-weight: 800; letter-spacing: -.03em; line-height: 1.1; margin: 4px 0 4px; }
 .hh-sub { font-size: 12.5px; color: var(--on-dark-72); margin-bottom: 12px; }
+.hh-note { font-size: 11.5px; color: var(--on-dark-62); margin: -8px 0 12px; }
 .home-hero .pace { margin: 0 0 12px; }
 .hh-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 10px; border-top: 1px solid var(--glass-14); }
 .hh-row > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
