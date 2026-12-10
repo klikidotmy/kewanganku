@@ -620,3 +620,13 @@ body.private .money { filter: blur(7px); transition: filter .2s; }
 .trend-link svg { width: 18px; height: 18px; flex: none; }
 .trend-link span { flex: 1; }
 .trend-link svg:last-child { color: var(--muted); }
+
+/* + menu: scan or add by hand */
+.fab svg { transition: transform .2s; }
+.fab.open svg { transform: rotate(45deg); }
+.fab-menu { position: fixed; z-index: 32; right: 16px; bottom: calc(var(--safe-b) + 144px); display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.fab-menu[hidden] { display: none; }
+.fab-menu button { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 16px; background: var(--surface); color: inherit; font: inherit; font-size: 14px; font-weight: 600; border: 1px solid var(--line); box-shadow: 0 10px 24px -8px rgba(0, 0, 0, .35); cursor: pointer; animation: fabIn .16s ease-out; }
+.fab-menu svg { width: 20px; height: 20px; }
+@keyframes fabIn { from { opacity: 0; transform: translateY(8px); } }
+@media (min-width: 960px) { .fab-menu { right: 28px; bottom: 96px; } }

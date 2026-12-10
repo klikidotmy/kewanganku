@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="baki.">
   <meta name="robots" content="noindex">
-  <link rel="manifest" href="manifest.webmanifest?v=2.9.0">
+  <link rel="manifest" href="manifest.webmanifest?v=2.10.0">
   <link rel="icon" href="icons/baki-192.png">
   <link rel="apple-touch-icon" href="icons/baki-touch-180.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -60,6 +60,11 @@
       <button class="tab" data-tab="accounts"><span data-icon="wallet"></span><span>Akaun</span></button>
     </nav>
     <button class="fab" id="addBtn" aria-label="Tambah transaksi"><span data-icon="plus"></span></button>
+    <div class="fab-menu" id="fabMenu" hidden>
+      <button data-fab="scan"><span data-icon="camera"></span><span>Scan resit / statement</span></button>
+      <button data-fab="add"><span data-icon="plus"></span><span>Tambah manual</span></button>
+    </div>
+    <input type="file" id="quickScan" accept="image/*,application/pdf,.pdf" multiple hidden>
   </div>
 
   <div id="sheetRoot"></div>

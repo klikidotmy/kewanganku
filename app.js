@@ -32,6 +32,7 @@
     x: '<path d="M18 6 6 18M6 6l12 12"/>',
     trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
     target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
+    camera: '<path d="M3 8a2 2 0 0 1 2-2h2.5l1.5-2h6l1.5 2H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/>',
     upload: '<path d="M12 15V4M7 8.5 12 4l5 4.5"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>'
   };
   const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -1414,14 +1415,15 @@
         <label class="btn" style="cursor:pointer">${icon('upload')} Pilih gambar atau PDF<input type="file" id="impFile" accept="image/*,application/pdf,.pdf" multiple hidden></label>
         <p class="hint">Resit, screenshot statement atau app bank. PDF: Maybank & UOB.</p>
       </div>`, (sh) => {
-      $('#impFile', sh).onchange = (e) => {
-        const files = Array.from(e.target.files || []);
-        if (!files.length) return;
-        const imgs = files.filter((f) => /^image\//.test(f.type));
-        if (imgs.length) scanImages(sh, imgs);
-        else readStatement(sh, files[0]);
-      };
+      $('#impFile', sh).onchange = (e) => importFiles(sh, Array.from(e.target.files || []));
     });
+  }
+
+  function importFiles(sh, files) {
+    if (!files.length) return;
+    const imgs = files.filter((f) => /^image\//.test(f.type));
+    if (imgs.length) scanImages(sh, imgs);
+    else readStatement(sh, files[0]);
   }
 
   // Shrinks a photo to at most 1600px on the long side, as JPEG base64, so the upload stays small.
@@ -1716,7 +1718,27 @@
       const s = $('#txSearch'); s.focus(); try { s.setSelectionRange(pos, pos); } catch (err) { /* type=search */ }
     }
   });
-  $('#addBtn').onclick = () => { if (data) openTxSheet(); };
+  // The + button opens a small menu: scan a receipt/statement straight from the camera or gallery, or add by hand.
+  const fabMenu = $('#fabMenu');
+  const toggleFab = (open) => { fabMenu.hidden = !open; $('#addBtn').classList.toggle('open', open); };
+  $('#addBtn').onclick = () => { if (data) toggleFab(fabMenu.hidden); };
+  fabMenu.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-fab]');
+    toggleFab(false);
+    if (!b) return;
+    if (b.dataset.fab === 'add') openTxSheet();
+    else if (cfg && cfg.demo) toast('Scan kena connect ke Sheet dulu');
+    else $('#quickScan').click();
+  });
+  document.addEventListener('click', (e) => { if (!fabMenu.hidden && !e.target.closest('#fabMenu, #addBtn')) toggleFab(false); });
+  window.addEventListener('scroll', () => { if (!fabMenu.hidden) toggleFab(false); }, { passive: true });
+  $('#quickScan').onchange = (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (!files.length) return;
+    openImportSheet();
+    importFiles($('#sheetRoot .sheet'), files);
+  };
   /* the add button steps aside while scrolling down so it never covers amounts, and returns on scroll up */
   {
     const fab = $('#addBtn');
