@@ -331,7 +331,7 @@ function installBangsoCheck() {
 
 /* ---------- Scan: photos of receipts, screenshots of statements or bank apps, read by Gemini ----------
  * Set once: Project Settings > Script Properties > GEMINI_API_KEY (from aistudio.google.com/apikey).
- * Optional: GEMINI_MODEL (default gemini-flash-latest). The key stays here, never in the app or the repo. */
+ * Optional: GEMINI_MODEL (tried first; busy or retired models fall through to other Flash models). The key stays here, never in the app or the repo. */
 const SCAN_SCHEMA = {
   type: 'OBJECT',
   properties: {
@@ -362,7 +362,6 @@ function scan_(body) {
   const props = PropertiesService.getScriptProperties();
   const key = props.getProperty('GEMINI_API_KEY');
   if (!key) throw new Error('GEMINI_API_KEY belum diset dalam Script Properties');
-  const model = props.getProperty('GEMINI_MODEL') || 'gemini-flash-latest';
   const images = (body.images || []).slice(0, 8).filter(function (im) { return im && /^image\//.test(im.mime) && im.data; });
   if (!images.length) throw new Error('Takde gambar');
   const ctx = body.ctx || {};
@@ -389,19 +388,25 @@ function scan_(body) {
     cats
   ].join('\n');
   const parts = [{ text: prompt }].concat(images.map(function (im) { return { inline_data: { mime_type: im.mime, data: im.data } }; }));
-  const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
-    method: 'post',
-    contentType: 'application/json',
-    headers: { 'x-goog-api-key': key },
-    payload: JSON.stringify({
-      contents: [{ role: 'user', parts: parts }],
-      generationConfig: { responseMimeType: 'application/json', responseSchema: SCAN_SCHEMA, temperature: 0 }
-    }),
-    muteHttpExceptions: true
+  const payload = JSON.stringify({
+    contents: [{ role: 'user', parts: parts }],
+    generationConfig: { responseMimeType: 'application/json', responseSchema: SCAN_SCHEMA, temperature: 0 }
   });
-  const code = res.getResponseCode();
-  const j = JSON.parse(res.getContentText() || '{}');
-  if (code !== 200) throw new Error('Gemini ' + code + ': ' + ((j.error && j.error.message) || 'ralat'));
+  // Models get busy (503) or retired (404): try the next one instead of failing.
+  const models = [props.getProperty('GEMINI_MODEL'), 'gemini-flash-latest', 'gemini-3.5-flash', 'gemini-3-flash-preview', 'gemini-flash-lite-latest']
+    .filter(function (m, i, a) { return m && a.indexOf(m) === i; });
+  let j = null, lastErr = '';
+  for (let i = 0; i < models.length && !j; i++) {
+    const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent', {
+      method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: payload, muteHttpExceptions: true
+    });
+    const code = res.getResponseCode();
+    const body = JSON.parse(res.getContentText() || '{}');
+    if (code === 200) { j = body; break; }
+    lastErr = 'Gemini ' + code + ': ' + ((body.error && body.error.message) || 'ralat');
+    if ([404, 429, 500, 503].indexOf(code) < 0) break;
+  }
+  if (!j) throw new Error(lastErr);
   const cand = j.candidates && j.candidates[0];
   const text = cand && cand.content && cand.content.parts && cand.content.parts.map(function (p) { return p.text || ''; }).join('');
   if (!text) throw new Error('Gemini tak pulangkan jawapan' + (cand && cand.finishReason ? ' (' + cand.finishReason + ')' : ''));
