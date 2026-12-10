@@ -467,39 +467,61 @@
     const spentPct = budgetTotal ? Math.round((s.expense / budgetTotal) * 100) : 0;
     const usePct = lim ? Math.round((owed / lim) * 100) : 0;
 
+    const net = s.income - s.expense;
+    const daysLeft = cur ? dim - day + 1 : 0;
+    const dueOut = outs.filter((x) => x.status.k !== 'paid');
+    const dueSum = dueOut.reduce((n, x) => n + (x.partial ? x.owed : (x.amount || 0)), 0);
+    const next = dueOut[0];
+    const nextDay = next && num(next.c.due_day);
+    const nextAmt = next ? (next.partial ? next.owed : next.amount) : null;
+    const hasBudget = budgetTotal > 0;
+    const heroVal = hasBudget ? remain : net;
+
     return `
-      <section class="hero hero-compact">
-        <div class="hc-stats">
-          <div class="hc-stat"><span class="kpi-label">Masuk</span><b class="money hc-in">${fmt(s.income)}</b>
-            <small>Net <span class="money ${(s.income - s.expense) >= 0 ? 'hc-in' : 'hc-out'}">${fmt(s.income - s.expense, true)}</span></small></div>
-          <div class="hc-stat"><span class="kpi-label">Keluar</span><b class="money hc-out">${fmt(s.expense)}</b>
-            <small>${budgetTotal ? `${spentPct}% budget` : 'Takde budget'}${pHas ? ' ' + deltaPill(s.expense, p.expense, false, true) : ''}</small></div>
-        </div>
-        ${paceBar(s.expense, budgetTotal, cur ? day / dim : 1)}
-        <div class="hc-foot">
-          <span>${remain >= 0 ? `Budget tinggal ${money(remain)}${cur ? `, ${money(perDay)} sehari` : ''}` : `<span class="hc-out">Over budget ${money(-remain)}</span>`}</span>
-          <span>Bill ${paidN}/${outs.length}${saving > 0.004 ? `, saving ${money(saving)}` : ''}</span>
+      <section class="hero home-hero">
+        <div class="hh-label">${hasBudget ? (remain >= 0 ? 'Boleh belanja' : 'Lebih budget') : 'Baki bulan ni'}</div>
+        <div class="hh-big money ${heroVal < 0 ? 'hc-out' : ''}">${fmt(Math.abs(heroVal))}</div>
+        <div class="hh-sub">${hasBudget
+          ? (remain >= 0 ? (cur ? `${money(perDay)} sehari, ${daysLeft} hari lagi` : `dari budget ${money(budgetTotal)}`) : `dari budget ${money(budgetTotal)}`)
+          : 'Masuk tolak keluar'}</div>
+        ${hasBudget ? paceBar(s.expense, budgetTotal, cur ? day / dim : 1) : ''}
+        <div class="hh-row">
+          <div><span>Masuk</span><b class="money hc-in">${fmt(s.income)}</b></div>
+          <div><span>Keluar</span><b class="money hc-out">${fmt(s.expense)}</b>${pHas ? deltaPill(s.expense, p.expense, false, true) : ''}</div>
         </div>
       </section>
 
-      ${credit.length || instal.length ? `<div class="mini-sum">
-        ${credit.length ? `<button class="mini" data-act="tab" data-tab="accounts">
-          <span class="kpi-label">Card & PayLater</span><b class="money">${fmt(owed)}</b>
-          <span class="bar ${usePct >= 80 ? 'over' : ''}"><i style="width:${Math.min(100, usePct)}%"></i></span>
-          <small>${lim ? `${usePct}% dari limit ${fmtShort(lim)}` : `${credit.length} akaun`}</small></button>` : ''}
-        ${instal.length ? `<button class="mini" data-act="tab" data-tab="accounts">
-          <span class="kpi-label">Ansuran</span><b class="money">${fmt(instalOwed)}</b>
-          <span class="bar ok"><i style="width:${Math.min(100, instal.reduce((n, x) => n + x.done, 0) / Math.max(1, instal.reduce((n, x) => n + x.done + x.owed, 0)) * 100)}%"></i></span>
-          <small>${instal.length} loan aktif</small></button>` : ''}
+      ${outs.length ? `<div class="section">
+        ${sectionHead('', 'Bil seterusnya', '', `<button class="link-btn" data-act="tab" data-tab="plan">Semua</button>`)}
+        ${next ? `<button class="next-bill st-${next.status.k}" data-act="pay" data-id="${esc(next.c.id)}">
+          <span class="nb-date">${nextDay ? `<strong>${nextDay}</strong><span>${esc(DAYS[new Date(y, mo - 1, nextDay).getDay()].slice(0, 3))}</span>` : '<strong>·</strong>'}</span>
+          <span class="nb-main"><span class="nb-name">${esc(next.c.name)}</span><span class="nb-status">${esc(next.status.label)}</span></span>
+          <span class="nb-amt money">${nextAmt === null || nextAmt === undefined ? '<span class="faint">Isi jumlah</span>' : fmt(nextAmt)}</span>
+        </button>
+        <div class="nb-foot"><span>Bil ${paidN}/${outs.length} settle</span><span>${dueOut.length > 1 ? `${dueOut.length - 1} lagi, ` : ''}<b class="money">${fmt(dueSum)}</b> belum bayar</span></div>
+        <div class="bar ok nb-bar"><i style="width:${outs.length ? (paidN / outs.length) * 100 : 0}%"></i></div>`
+        : `<div class="empty">Semua bil ${esc(monthLabel(m))} dah settle.</div>`}
       </div>` : ''}
 
-      <div class="section">
-        ${sectionHead('Fokus utama', 'Kena bayar', pending.length ? `${pending.length} lagi belum settle` : '', `<button class="link-btn" data-act="tab" data-tab="plan">Semua</button>`)}
-        ${pending.length ? `<div class="home-tl">${timelineHtml(m, pending.slice(0, 3))}</div>` : `<div class="empty">Semua bill ${esc(monthLabel(m))} dah settle. Steady!</div>`}
+      <div class="home-tiles">
+        ${credit.length ? `<button class="tile" data-act="tab" data-tab="accounts">
+          <span class="tl-label">Card & PayLater</span><b class="money neg">${fmt(owed)}</b>
+          <span class="bar ${usePct >= 80 ? 'over' : ''}"><i style="width:${Math.min(100, usePct)}%"></i></span>
+          <small>${lim ? `${usePct}% limit` : `${credit.length} akaun`}</small></button>` : ''}
+        ${instal.length ? `<button class="tile" data-act="tab" data-tab="accounts">
+          <span class="tl-label">Ansuran</span><b class="money">${fmt(instalOwed)}</b>
+          <span class="bar ok"><i style="width:${Math.min(100, instal.reduce((n, x) => n + x.done, 0) / Math.max(1, instal.reduce((n, x) => n + x.done + x.owed, 0)) * 100)}%"></i></span>
+          <small>${instal.length} loan</small></button>` : ''}
+        <button class="tile" data-act="tab" data-tab="trend">
+          <span class="tl-label">Net bulan ni</span><b class="money ${net >= 0 ? 'pos' : 'neg'}">${fmt(net, true)}</b>
+          <small>${pHas ? `Lepas ${fmt(p.income - p.expense, true)}` : ''}</small></button>
+        <button class="tile" data-act="tab" data-tab="trend">
+          <span class="tl-label">Saving</span><b class="money">${fmt(saving)}</b>
+          <small>${pHas ? `Lepas ${fmt(savingsOf(pm))}` : ''}</small></button>
       </div>
 
       <div class="section">
-          ${sectionHead('Terkini', 'Transaksi', '', `<button class="link-btn" data-act="tab" data-tab="tx">Semua</button>`)}
+          ${sectionHead('', 'Transaksi terkini', '', `<button class="link-btn" data-act="tab" data-tab="tx">Semua</button>`)}
           ${recent.length ? `<div class="list">${recent.slice(0, 4).map(txRow).join('')}</div>`
             : `<div class="empty">Belum ada transaksi ${esc(monthLabel(m))} lagi.<br><button class="btn" data-act="add" style="width:auto;display:inline-flex;padding:10px 18px">Tambah transaksi</button></div>`}
       </div>
