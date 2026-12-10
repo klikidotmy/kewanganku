@@ -322,7 +322,7 @@
   /* ---------- views ---------- */
   const GROUP_COLORS = { Fixed: '#4D8BFF', Household: '#45C987', Telco: '#A78BFA', Transport: '#F2B14C', Family: '#F2696D', Lifestyle: '#2EC4D6', Savings: '#9AA4B8', 'One Time': '#F08A50' };
   const INCOME_COLORS = ['#4D8BFF', '#45C987', '#A78BFA', '#F2B14C', '#2EC4D6', '#F08A50', '#9AA4B8'];
-  const TITLES = { home: 'Ringkasan', trend: 'Trend', plan: 'Budget', tx: 'Transaksi', accounts: 'Akaun' };
+  const TITLES = { home: 'Ringkasan', plan: 'Budget', tx: 'Transaksi', accounts: 'Akaun', trend: 'Trend' };
   const isCurMonth = (m) => m === todayStr().slice(0, 7);
   /* A month counts as having data only when transactions span most of it; partial months are not used for comparisons. */
   function monthHasData(m) {
@@ -424,7 +424,8 @@
     if (!cfg || !data) { app.classList.add('setup-mode'); $('#pageTitle').textContent = 'baki.'; view.innerHTML = setupView(); bindSetup(); return; }
     app.classList.remove('setup-mode');
     if (!TITLES[ui.tab]) ui.tab = 'home';
-    document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === ui.tab));
+    const navTab = ui.tab === 'trend' ? 'home' : ui.tab;
+    document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === navTab));
     app.dataset.tab = ui.tab;
     $('#pageTitle').textContent = TITLES[ui.tab];
     $('#monthLabel').textContent = `${shortMonth(ui.month)} ${ui.month.slice(0, 4)}`;
@@ -435,7 +436,7 @@
   }
 
   function sectionHead(_name, title, sub, aside) {
-    return `<div class="section-head"><div><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${aside || ''}</div>`;
+    return `<div class="section-head"><div><h2>${title}</h2></div>${aside || ''}</div>`;
   }
 
   function homeView() {
@@ -467,10 +468,6 @@
 
     return `
       <section class="hero hero-compact">
-        <div class="hc-top">
-          <span>${esc(monthLabel(m))}${cur ? `, hari ${day}/${dim}` : ''}</span>
-          <span class="live-chip">${cur ? '<i></i>Live' : 'Arkib'}</span>
-        </div>
         <div class="hc-stats">
           <div class="hc-stat"><span class="kpi-label">Masuk</span><b class="money hc-in">${fmt(s.income)}</b>
             <small>Net <span class="money ${(s.income - s.expense) >= 0 ? 'hc-in' : 'hc-out'}">${fmt(s.income - s.expense, true)}</span></small></div>
@@ -504,7 +501,9 @@
           ${sectionHead('Terkini', 'Transaksi', '', `<button class="link-btn" data-act="tab" data-tab="tx">Semua</button>`)}
           ${recent.length ? `<div class="list">${recent.slice(0, 4).map(txRow).join('')}</div>`
             : `<div class="empty">Belum ada transaksi ${esc(monthLabel(m))} lagi.<br><button class="btn" data-act="add" style="width:auto;display:inline-flex;padding:10px 18px">Tambah transaksi</button></div>`}
-      </div>`;
+      </div>
+
+      <button class="trend-link" data-act="tab" data-tab="trend">${icon('trend')}<span>Trend 6 bulan</span>${icon('chevR')}</button>`;
   }
 
   /* Instalment progress: any active expense commitment with both start_month and end_month. */
@@ -644,12 +643,11 @@
     }).filter((r) => r.now || r.av).sort((a, b) => b.now - a.now).slice(0, 10);
 
     return `
-      ${sectionHead('', 'Trend bulanan', `${N} bulan terakhir sehingga ${esc(monthLabel(ui.month))}. Perbandingan ${esc(monthLabel(cur.m))} dengan ${esc(monthLabel(prev.m))}.${isCurMonth(ui.month) ? ' Bulan ni belum habis lagi.' : ''}`)}
+      ${sectionHead('', 'Trend 6 bulan', '', `<button class="link-btn" data-act="tab" data-tab="home">Kembali</button>`)}
       <div class="spark-grid">${cards.map(([label, k, upGood, color, sub], i) => `
         <div class="spark-card ${i === 0 ? 'feature' : ''}">
           <div class="lbl"><span>${label}</span>${prev.has && cur.has ? deltaPill(cur[k], prev[k], upGood, false) : ''}</div>
           <div class="val money ${k === 'expense' ? 'neg' : k === 'net' ? (cur.net >= 0 ? 'pos' : 'neg') : ''}">${cur.has ? fmt(cur[k], k === 'net') : '<span class="faint">Takde data</span>'}</div>
-          <div class="sub">${sub}</div>
           ${sparkline(ser.map((x) => (x.has ? x[k] : null)), i === 0 ? '#ffffff' : color)}
         </div>`).join('')}
       </div>
@@ -659,7 +657,6 @@
           <div class="chips-row">${best ? `<span class="stat-chip">Best <b>${shortMonth(best.m)}</b> <span class="money">${fmtShort(best.net)}</span></span>` : ''}<span class="stat-chip">Avg keluar <b class="money">${fmtShort(avg('expense'))}</b></span></div></div>
         <div class="legend"><span><i style="background:#45C987"></i>Masuk</span><span><i style="background:#F2696D"></i>Keluar</span></div>
         ${barChart(ser.map((x) => ({ label: shortMonth(x.m), cur: x.m === ui.month, has: x.has, groups: [[{ v: x.income, color: '#45C987', name: 'masuk' }], [{ v: x.expense, color: '#F2696D', name: 'keluar' }]] })), { label: 'Masuk vs keluar ikut bulan' })}
-        <div class="chart-note">Kotak putus-putus = data bulan tu tak lengkap (bukan kosong). Upload statement bulan tu untuk isi.</div>
       </div></div>
 
       <div class="grid-2">
@@ -761,36 +758,10 @@
     const s = monthStats(m);
     const budgeted = categories('expense').filter((c) => num(c.budget));
     const budTotal = budgeted.reduce((n, c) => n + num(c.budget), 0);
-    const groupMax = Math.max(1, ...EXP_GROUPS.map(([g]) => s.groups[g] || 0));
-    const gBud = {};
-    categories('expense').forEach((c) => { if (num(c.budget)) gBud[c.group] = (gBud[c.group] || 0) + num(c.budget); });
     const pendingC = commits.filter((x) => x.status.k !== 'paid');
     const doneC = commits.filter((x) => x.status.k === 'paid');
-    const groupsUsed = EXP_GROUPS.filter(([g]) => (s.groups[g] || 0) > 0.004);
     const barOf = (g) => (g.pct !== null && g.pct !== undefined ? `<span class="track"><i style="width:${Math.min(100, g.pct)}%;background:${g.status[0] === 'bad' ? 'var(--bad)' : g.status[0] === 'good' ? 'var(--good)' : 'var(--bar)'}"></i>${g.marker ? `<u style="left:${g.marker}%"></u>` : ''}</span>` : '');
     return `
-      ${sectionHead('Pelan kewangan', 'Target utama', 'Tekan untuk detail')}
-      <div class="goal-grid">${planGoals().map((g) => `
-        <details class="goal-tile st-${g.status[0]}">
-          <summary>
-            <span class="gt-label">${esc(g.label)}</span>
-            <span class="gt-big money">${g.big}</span>
-            <span class="status ${g.status[0]}">${esc(g.status[1])}</span>
-            ${barOf(g)}
-            <span class="gt-sub">${esc(g.sub)}</span>
-          </summary>
-          <p>${g.text}</p>
-        </details>`).join('')}
-      </div>
-      <details class="card rules-card">
-        <summary><h3>Rules duit</h3><span class="faint">3 rules</span></summary>
-        <ul class="rules">
-          <li><span class="n">1</span><span><b>Gaji + komisen KLIKI</b> untuk komitmen tetap: loan, PTPTN, bil, isteri, Coway.</span></li>
-          <li><span class="n">2</span><span><b>Komisen affiliate</b> untuk belanja harian dan bayar baki PayLater.</span></li>
-          <li><span class="n">3</span><span><b>Takde PayLater baru</b> sampai semua baki clear. Card UOB bayar full setiap 19hb.</span></li>
-        </ul>
-      </details>
-
       <div class="section">
         ${sectionHead('', 'Jadual bill', `${doneC.length}/${commits.length} settle, ${esc(monthLabel(m))}`, `<button class="link-btn" data-act="manage-commit">Urus</button>`)}
         <div class="progress-line"><span>Dah bayar <b class="money">${fmt(paid)}</b></span><span>dari <span class="money">${fmt(total)}</span></span></div>
@@ -798,16 +769,6 @@
         ${!commits.length ? '<div class="empty">Takde komitmen aktif bulan ni.</div>'
           : `${pendingC.length ? `<div class="home-tl">${timelineHtml(m, pendingC)}</div>` : `<div class="empty">Semua bill ${esc(monthLabel(m))} dah settle. Steady!</div>`}
             ${doneC.length ? `<details class="done-bills"><summary>Dah settle (${doneC.length})</summary><div class="home-tl">${timelineHtml(m, doneC)}</div></details>` : ''}`}
-      </div>
-
-      <div class="section">
-        ${sectionHead('', 'Belanja ikut kumpulan', s.expense > 0.004 ? 'Tekan kumpulan untuk tengok transaksi' : '', `<span class="aside money neg">${fmt(s.expense)}</span>`)}
-        ${groupsUsed.length ? `<div class="card">
-          <div class="stack-bar">${groupsUsed.map(([g]) => `<i style="width:${((s.groups[g] || 0) / s.expense) * 100}%;background:${GROUP_COLORS[g]}"></i>`).join('')}</div>
-          <div class="group-chips">${groupsUsed.sort((x, y) => (s.groups[y[0]] || 0) - (s.groups[x[0]] || 0)).map(([g, e]) => {
-            const v = s.groups[g] || 0, bud = gBud[g] || 0;
-            return `<button class="gchip" data-act="group" data-g="${esc(g)}"><span class="sw-dot" style="background:${GROUP_COLORS[g]}"></span><span class="gn">${e} ${esc(g)}</span><b class="money ${bud && v > bud ? 'neg' : ''}">${fmtShort(v)}</b>${bud ? `<small>/${fmtShort(bud)}</small>` : ''}</button>`;
-          }).join('')}</div></div>` : '<div class="empty">Belum ada belanja bulan ni.</div>'}
       </div>
 
       <div class="section">
@@ -820,7 +781,30 @@
             <span class="rt-amt"><b class="money ${sp > bud ? 'neg' : ''}">${fmtShort(sp)}</b><small>/${fmtShort(bud)}</small></span>
           </button>`;
         }).join('')}</div>` : '<div class="empty">Belum set budget kategori.</div>'}
-      </div>`;
+      </div>
+
+      <div class="section">
+      ${sectionHead('', 'Target', '')}
+      <div class="goal-grid">${planGoals().map((g) => `
+        <details class="goal-tile st-${g.status[0]}">
+          <summary>
+            <span class="gt-label">${esc(g.label)}</span>
+            <span class="gt-big money">${g.big}</span>
+            <span class="status ${g.status[0]}">${esc(g.status[1])}</span>
+            ${barOf(g)}
+          </summary>
+          <p>${g.text}</p>
+        </details>`).join('')}
+      </div>
+      </div>
+      <details class="card rules-card">
+        <summary><h3>Rules duit</h3></summary>
+        <ul class="rules">
+          <li><span class="n">1</span><span><b>Gaji + komisen KLIKI</b> untuk komitmen tetap: loan, PTPTN, bil, isteri, Coway.</span></li>
+          <li><span class="n">2</span><span><b>Komisen affiliate</b> untuk belanja harian dan bayar baki PayLater.</span></li>
+          <li><span class="n">3</span><span><b>Takde PayLater baru</b> sampai semua baki clear. Card UOB bayar full setiap 19hb.</span></li>
+        </ul>
+      </details>`;
   }
 
   function accountsView() {
@@ -831,7 +815,7 @@
     const liab = all.reduce((n, a) => n + Math.max(0, -(b[a.id] || 0)), 0);
     return `
       <section class="hero">
-        <div class="hero-top"><div><h2 class="money">${fmt(assets - liab)}</h2><p>Net worth: semua aset tolak hutang</p></div></div>
+        <div class="hero-top"><div><div class="kpi-label">Net worth</div><h2 class="money">${fmt(assets - liab)}</h2></div></div>
         <div class="kpi-grid">
           <div class="kpi"><div class="kpi-label">Tunai & bank</div><div class="kpi-value money">${fmt(tot('debit'))}</div></div>
           <div class="kpi"><div class="kpi-label">Pelaburan</div><div class="kpi-value money">${fmt(tot('invest'))}</div></div>
@@ -882,7 +866,7 @@
         <div><span>Keluar</span><strong class="neg money">${fmt(s.expense)}</strong></div>
         <div><span>Transaksi</span><strong>${monthTx(ui.month).length}</strong></div>
       </div>
-      ${cfg && cfg.demo ? '' : `<button class="import-cta" data-act="import">${icon('upload')}<span><strong>Import statement PDF</strong><small>Maybank & UOB, kategori auto-suggest</small></span>${icon('chevR')}</button>`}
+      ${cfg && cfg.demo ? '' : `<button class="import-cta" data-act="import">${icon('upload')}<span><strong>Import statement PDF</strong></span>${icon('chevR')}</button>`}
       <div class="search">${icon('search')}<input class="input" id="txSearch" type="search" placeholder="Cari nota, kategori, akaun, jumlah" value="${esc(ui.search)}" autocomplete="off"></div>
       ${dayKeys.length ? dayKeys.map((d) => {
         const out = days[d].filter((t) => t.type === 'expense').reduce((n, t) => n + num(t.amount), 0);
