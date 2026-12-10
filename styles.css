@@ -113,7 +113,7 @@ h1, h2, h3 { margin: 0; letter-spacing: -.01em; text-wrap: balance; }
 main { padding: 14px 16px calc(var(--safe-b) + 150px); outline: none; max-width: 1180px; }
 .setup-mode .tabbar, .setup-mode .fab, .setup-mode .month-pick, .setup-mode #privacyBtn, .setup-mode #settingsBtn { display: none !important; }
 
-.tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(5, 1fr); padding: 6px 6px calc(var(--safe-b) + 6px); background: color-mix(in srgb, var(--surface) 92%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-top: 1px solid var(--line); }
+.tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(4, 1fr); padding: 6px 6px calc(var(--safe-b) + 6px); background: color-mix(in srgb, var(--surface) 92%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-top: 1px solid var(--line); }
 .tabbar .tab { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0; font-size: 10.5px; font-weight: 600; color: var(--muted); border-radius: 12px; }
 .tabbar .tab svg { width: 21px; height: 21px; }
 .tabbar .tab.active { color: var(--bar); }
@@ -614,3 +614,9 @@ body.private .money { filter: blur(7px); transition: filter .2s; }
 .cb-other b { font-weight: 800; }
 .cb-other .track { grid-column: 1 / -1; position: relative; height: 5px; border-radius: 5px; background: var(--surface-2); }
 .cb-other .track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; background: var(--bad); opacity: .75; }
+
+/* Trend lives under Ringkasan instead of its own tab */
+.trend-link { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: inherit; font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; text-align: left; }
+.trend-link svg { width: 18px; height: 18px; flex: none; }
+.trend-link span { flex: 1; }
+.trend-link svg:last-child { color: var(--muted); }
