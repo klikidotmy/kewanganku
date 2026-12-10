@@ -14,6 +14,7 @@ PWA kewangan peribadi. Data disimpan dalam Google Sheet sendiri melalui Apps Scr
 - Berfungsi offline: perubahan disimpan dan sync bila online semula
 - Mod privasi untuk kaburkan angka
 - Import penyata PDF (Maybank simpanan, UOB kad kredit): dibaca dalam pelayar dengan pdf.js (`vendor/pdfjs`), jumlah disemak dengan penyata, kategori dicadangkan dari peraturan (`importer.js`) dan rekod lepas. Baris yang dah ada (jumlah sama, tarikh ±2 hari) tak ditanda. Tiada data dihantar ke pihak luar.
+- Scan gambar: snap resit atau screenshot statement / app bank, AI (Gemini) baca dan cadangkan akaun + kategori. Gambar dikecilkan dalam telefon, dihantar ke Apps Script kau sendiri, dan Apps Script panggil Gemini. Kunci Gemini disimpan dalam Script Properties sahaja.
 
 ## Setup backend (sekali sahaja)
 
@@ -22,6 +23,8 @@ PWA kewangan peribadi. Data disimpan dalam Google Sheet sendiri melalui Apps Scr
 3. Pilih fungsi `setup` dan tekan Run. Luluskan kebenaran. Salin token dari Execution log.
 4. Deploy > New deployment > Web app. Execute as: **Me**. Who has access: **Anyone**. Deploy dan salin URL yang berakhir dengan `/exec`.
 5. Buka app, tampal URL dan token, tekan Sambung.
+
+Untuk scan gambar: dapatkan kunci API di aistudio.google.com/apikey, kemudian Apps Script > Project Settings > Script Properties > tambah `GEMINI_API_KEY`. Pilihan: `GEMINI_MODEL` (default `gemini-flash-latest`).
 
 Kemas kini kod Apps Script nanti: Deploy > Manage deployments > edit > Version: New version. Jangan buat New deployment, sebab URL akan bertukar.
 

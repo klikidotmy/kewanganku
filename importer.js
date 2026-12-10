@@ -332,6 +332,7 @@
   }
 
   function classifyRow(st, r, hist, catOk, cats) {
+    if (st.bank === 'ai') return classifyAi(r, hist, catOk);
     const rule = st.bank === 'uob' ? ruleUob(r) : ruleMaybank(r);
     if (rule && rule.conf === 'auto') return rule;
     const note = (rule && rule.note) || noteFor(st, r);
@@ -374,6 +375,19 @@
     return P(r.dir === 'in' ? 'cat:cat_masuklain' : 'cat:cat_lain', note, { conf: 'semak', why: 'Takde match' });
   }
 
+  // Rows read from a photo or screenshot: past records for the same merchant win, then the AI's own pick.
+  function classifyAi(r, hist, catOk) {
+    const note = r.merchant || r.raw;
+    const want = r.dir === 'in' ? 'income' : 'expense';
+    const ex = hist.exact(norm(note)) || hist.fuzzy(norm(note));
+    if (ex && ex.share >= 0.6) {
+      const [type, sel] = ex.v.split('|');
+      if (type === want && catOk(sel.slice(4), want)) return P(sel, note, { conf: ex.share >= 0.8 ? 'auto' : 'semak', why: `Sama macam ${ex.n} rekod lepas` });
+    }
+    if (r.category_id && catOk(r.category_id, want)) return P(`cat:${r.category_id}`, note, { conf: r.sure ? 'auto' : 'semak', why: 'Cadangan AI' });
+    return P(r.dir === 'in' ? 'cat:cat_masuklain' : 'cat:cat_lain', note, { conf: 'semak', why: 'AI tak pasti' });
+  }
+
   // Finds an existing transaction that already records this row (same account, same amount, within 2 days).
   function findDup(st, r, p, transactions, used) {
     const want = p.sel === 'tng' ? splitTng(r.amount).transfer : r.amount;
@@ -403,7 +417,7 @@
   }
 
   function classify(st, ctx) {
-    const source = `stmt:${st.bank}:${st.period}`;
+    const source = st.bank === 'ai' ? `scan:${st.period}:${hash(st.rows.map((r) => `${r.date}|${r.amount}|${r.raw}`).join(';'))}` : `stmt:${st.bank}:${st.period}`;
     const hist = buildHistory(ctx.transactions, ctx.excludeSource);
     const cats = {};
     (ctx.categories || []).forEach((c) => { if (!c.archived) cats[c.id] = c; });
@@ -497,7 +511,7 @@
     return parse(lines);
   }
 
-  const api = { pdfLines, detect, parse, parseMaybank, parseUob, classify, toTx, splitTng, readFile, norm, title, fmt };
+  const api = { hash, pdfLines, detect, parse, parseMaybank, parseUob, classify, toTx, splitTng, readFile, norm, title, fmt };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.KKImport = api;
 })(typeof window !== 'undefined' ? window : globalThis);

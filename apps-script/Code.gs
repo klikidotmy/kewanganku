@@ -55,6 +55,7 @@ function doPost(e) {
 
   try {
     if (body.action === 'bootstrap') return json_({ ok: true, data: bootstrap_() });
+    if (body.action === 'scan') return json_({ ok: true, scan: scan_(body) });
     if (body.action === 'ops') {
       const lock = LockService.getScriptLock();
       lock.waitLock(20000);
@@ -326,3 +327,83 @@ function installBangsoCheck() {
   ScriptApp.newTrigger('checkBangsoData').timeBased().everyDays(1).atHour(9).inTimezone(TZ).create();
   Logger.log('Trigger dipasang: checkBangsoData (9 pagi)');
 }
+
+/* ---------- Scan: photos of receipts, screenshots of statements or bank apps, read by Gemini ----------
+ * Set once: Project Settings > Script Properties > GEMINI_API_KEY (from aistudio.google.com/apikey).
+ * Optional: GEMINI_MODEL (default gemini-flash-latest). The key stays here, never in the app or the repo. */
+const SCAN_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    kind: { type: 'STRING', enum: ['receipt', 'statement', 'app', 'other'] },
+    source_name: { type: 'STRING' },
+    account_id: { type: 'STRING' },
+    rows: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          date: { type: 'STRING' },
+          amount: { type: 'NUMBER' },
+          dir: { type: 'STRING', enum: ['out', 'in'] },
+          merchant: { type: 'STRING' },
+          detail: { type: 'STRING' },
+          category_id: { type: 'STRING' },
+          sure: { type: 'BOOLEAN' }
+        },
+        required: ['date', 'amount', 'dir', 'merchant', 'category_id', 'sure']
+      }
+    }
+  },
+  required: ['kind', 'source_name', 'account_id', 'rows']
+};
+
+function scan_(body) {
+  const props = PropertiesService.getScriptProperties();
+  const key = props.getProperty('GEMINI_API_KEY');
+  if (!key) throw new Error('GEMINI_API_KEY belum diset dalam Script Properties');
+  const model = props.getProperty('GEMINI_MODEL') || 'gemini-flash-latest';
+  const images = (body.images || []).slice(0, 8).filter(function (im) { return im && /^image\//.test(im.mime) && im.data; });
+  if (!images.length) throw new Error('Takde gambar');
+  const ctx = body.ctx || {};
+  const accounts = (ctx.accounts || []).map(function (a) { return a.id + ' | ' + a.name + ' | ' + a.type + (a.last4 ? ' | ****' + a.last4 : ''); }).join('\n');
+  const cats = (ctx.categories || []).map(function (c) { return c.id + ' | ' + c.name + ' | ' + c.kind; }).join('\n');
+  const prompt = [
+    'You read Malaysian personal finance images: a photo of a receipt, a screenshot of a bank or card statement, or a screenshot of a bank/e-wallet app (Maybank MAE, UOB, TNG eWallet, ShopeePay, Grab, etc.).',
+    'Today is ' + (ctx.today || Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd')) + '. All the images belong to one upload.',
+    'Return every money movement shown, as rows:',
+    '- A receipt is ONE row: the final total paid (after discount, tax, rounding), not the line items. Put the main items in detail, short.',
+    '- A statement or app screenshot: one row per transaction listed. Skip balances, totals, subtotals, pending holds that are later reversed, and rows cut off so the amount cannot be read.',
+    '- The same transaction shown in two images is one row.',
+    '- date as YYYY-MM-DD. When the year is missing, use the latest date not after today.',
+    '- amount positive, in RM. dir "out" for money spent or sent, "in" for money received, refunds and cashback.',
+    '- merchant: the shop or person, cleaned up in Title Case, without codes or reference numbers.',
+    '- category_id: pick from the list below, an expense category for out and an income category for in. sure=false when you are guessing.',
+    '- account_id: the account the money moved in, from the list below, matched by bank, card last 4 digits, or e-wallet. For a receipt, use the payment method printed on it. Empty string when it cannot be told.',
+    '- source_name: short label like "Resit Mydin" or "Statement UOB" or "TNG eWallet".',
+    '',
+    'Accounts (id | name | type | last4):',
+    accounts,
+    '',
+    'Categories (id | name | kind):',
+    cats
+  ].join('\n');
+  const parts = [{ text: prompt }].concat(images.map(function (im) { return { inline_data: { mime_type: im.mime, data: im.data } }; }));
+  const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { 'x-goog-api-key': key },
+    payload: JSON.stringify({
+      contents: [{ role: 'user', parts: parts }],
+      generationConfig: { responseMimeType: 'application/json', responseSchema: SCAN_SCHEMA, temperature: 0 }
+    }),
+    muteHttpExceptions: true
+  });
+  const code = res.getResponseCode();
+  const j = JSON.parse(res.getContentText() || '{}');
+  if (code !== 200) throw new Error('Gemini ' + code + ': ' + ((j.error && j.error.message) || 'ralat'));
+  const cand = j.candidates && j.candidates[0];
+  const text = cand && cand.content && cand.content.parts && cand.content.parts.map(function (p) { return p.text || ''; }).join('');
+  if (!text) throw new Error('Gemini tak pulangkan jawapan' + (cand && cand.finishReason ? ' (' + cand.finishReason + ')' : ''));
+  return JSON.parse(text);
+}
+

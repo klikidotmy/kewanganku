@@ -866,7 +866,7 @@
         <div><span>Keluar</span><strong class="neg money">${fmt(s.expense)}</strong></div>
         <div><span>Transaksi</span><strong>${monthTx(ui.month).length}</strong></div>
       </div>
-      ${cfg && cfg.demo ? '' : `<button class="import-cta" data-act="import">${icon('upload')}<span><strong>Import statement PDF</strong></span>${icon('chevR')}</button>`}
+      ${cfg && cfg.demo ? '' : `<button class="import-cta" data-act="import">${icon('upload')}<span><strong>Import resit / statement</strong></span>${icon('chevR')}</button>`}
       <div class="search">${icon('search')}<input class="input" id="txSearch" type="search" placeholder="Cari nota, kategori, akaun, jumlah" value="${esc(ui.search)}" autocomplete="off"></div>
       ${dayKeys.length ? dayKeys.map((d) => {
         const out = days[d].filter((t) => t.type === 'expense').reduce((n, t) => n + num(t.amount), 0);
@@ -1408,15 +1408,79 @@
 
   /* ---------- statement import (PDF read on this device, see importer.js) ---------- */
   function openImportSheet() {
-    if (cfg && cfg.demo) return toast('Import statement kena connect ke Sheet dulu');
-    openSheet(`${sheetHead('Import statement')}
+    if (cfg && cfg.demo) return toast('Import kena connect ke Sheet dulu');
+    openSheet(`${sheetHead('Import')}
       <div id="impBody">
-        <div class="note-box">Pilih PDF statement <strong>Maybank</strong> (akaun simpanan) atau <strong>UOB</strong> (credit card). File dibaca dalam phone ni je, tak hantar ke mana-mana.</div>
-        <label class="btn" style="margin-top:14px;cursor:pointer">Pilih file PDF<input type="file" id="impFile" accept="application/pdf,.pdf" hidden></label>
-        <p class="hint">Lepas baca, app check jumlah dengan statement dan suggest kategori. Takde apa disimpan sampai kau tekan Import.</p>
+        <label class="btn" style="cursor:pointer">${icon('upload')} Pilih gambar atau PDF<input type="file" id="impFile" accept="image/*,application/pdf,.pdf" multiple hidden></label>
+        <p class="hint">Resit, screenshot statement atau app bank. PDF: Maybank & UOB.</p>
       </div>`, (sh) => {
-      $('#impFile', sh).onchange = (e) => { const f = e.target.files && e.target.files[0]; if (f) readStatement(sh, f); };
+      $('#impFile', sh).onchange = (e) => {
+        const files = Array.from(e.target.files || []);
+        if (!files.length) return;
+        const imgs = files.filter((f) => /^image\//.test(f.type));
+        if (imgs.length) scanImages(sh, imgs);
+        else readStatement(sh, files[0]);
+      };
     });
+  }
+
+  // Shrinks a photo to at most 1600px on the long side, as JPEG base64, so the upload stays small.
+  function shrinkImage(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        resolve({ mime: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.85).split(',')[1] });
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Gambar tak boleh dibuka')); };
+      img.src = url;
+    });
+  }
+
+  async function scanImages(sh, files) {
+    const body = $('#impBody', sh);
+    const fail = (msg) => {
+      body.innerHTML = `<div class="note-box">${msg}</div><div class="btn-row one"><button class="btn ghost" id="impAgain">Cuba lagi</button></div>`;
+      $('#impAgain', sh).onclick = openImportSheet;
+    };
+    if (!navigator.onLine) return fail('Kena online untuk baca gambar.');
+    if (files.length > 8) files = files.slice(0, 8);
+    body.innerHTML = `<div class="empty">AI tengah baca ${files.length > 1 ? `${files.length} gambar` : 'gambar'}...</div>`;
+    let out;
+    try {
+      const images = await Promise.all(files.map(shrinkImage));
+      const ctx = {
+        today: todayStr(),
+        accounts: accounts().map((a) => ({ id: a.id, name: a.name, type: ACC_TYPES[a.type] || a.type, last4: a.last4 || '' })),
+        categories: [...categories('expense'), ...categories('income')].map((c) => ({ id: c.id, name: c.name, kind: c.kind }))
+      };
+      out = (await post({ action: 'scan', images, ctx })).scan;
+    } catch (e) {
+      const m = String(e && e.message || e);
+      return fail(/Unknown action/.test(m) ? 'Apps Script belum dikemas kini. Tampal Code.gs baru dan deploy New version.'
+        : /GEMINI_API_KEY/.test(m) ? 'Kunci Gemini belum diset. Apps Script > Project Settings > Script Properties: GEMINI_API_KEY.'
+        : `Gagal baca gambar: ${esc(m)}`);
+    }
+    const rows = (out && out.rows || []).filter((r) => num(r.amount) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(String(r.date)))
+      .map((r, i) => ({ idx: i, date: r.date, amount: round2(num(r.amount)), dir: r.dir === 'in' ? 'in' : 'out', merchant: String(r.merchant || '').trim(),
+        raw: [r.merchant, r.detail].filter(Boolean).join(' · '), category_id: r.category_id, sure: !!r.sure, lines: [] }));
+    if (!rows.length) return fail('Takde transaksi yang boleh dibaca dalam gambar ni.');
+    const accId = idx.acc[out.account_id] ? out.account_id : '';
+    const dates = rows.map((r) => r.date).sort();
+    const st = { bank: 'ai', bankName: out.source_name || 'Gambar', account_id: accId, guessed: !!accId, kind: out.kind, rows,
+      checks: [], ok: true, date: dates[dates.length - 1], period: dates[dates.length - 1].slice(0, 7) };
+    const pick = (id) => { st.account_id = id; renderImport(sh, st, window.KKImport.classify(st, data)); };
+    if (accId) pick(accId);
+    else {
+      body.innerHTML = `<div class="note-box"><strong>${esc(st.bankName)}</strong>: ${rows.length} transaksi. Akaun mana?</div>
+        <div class="list" style="margin-top:10px">${accounts().map((a) => `<button class="row" data-pick="${esc(a.id)}">${accMono(a)}<span class="row-main"><span class="t">${esc(a.name)}</span></span></button>`).join('')}</div>`;
+      body.querySelectorAll('[data-pick]').forEach((btn) => { btn.onclick = () => pick(btn.dataset.pick); });
+    }
   }
 
   async function readStatement(sh, file) {
@@ -1478,18 +1542,25 @@
       ['Kena check', items.filter((it) => it.include && it.conf === 'semak' && it.sel !== 'skip'), 'Ni cadangan app. Tukar kalau salah.'],
       ['Dah ada dalam app', items.filter((it) => it.dup), 'Jumlah dan tarikh sama dengan transaksi sedia ada, jadi tak ditanda.'],
       ['Auto', items.filter((it) => it.include && it.conf !== 'semak' && it.sel !== 'skip' && !it.dup), 'Ikut rules atau rekod lepas.'],
-      ['Tak direkod', items.filter((it) => !it.include && !it.dup), 'Contoh: bayaran kad yang dah direkod dari Maybank, atau caj yang dibatalkan oleh refund.']
+      ['Tak direkod', items.filter((it) => !it.include && !it.dup), st.bank === 'ai' ? '' : 'Contoh: bayaran kad yang dah direkod dari Maybank, atau caj yang dibatalkan oleh refund.']
     ];
     const seen = new Set();
     const groupHtml = groups.map(([label, list, hint]) => {
       list = list.filter((it) => !seen.has(it) && seen.add(it));
       if (!list.length) return '';
-      return `<details class="imp-group" ${label === 'Perlu semak' ? 'open' : ''}><summary>${esc(label)} <span class="pill">${list.length}</span></summary>
-        <p class="hint" style="margin:0 2px 8px">${esc(hint)}</p>
+      return `<details class="imp-group" ${label === 'Kena check' || st.bank === 'ai' ? 'open' : ''}><summary>${esc(label)} <span class="pill">${list.length}</span></summary>
+        ${hint && st.bank !== 'ai' ? `<p class="hint" style="margin:0 2px 8px">${esc(hint)}</p>` : ''}
         <div class="list">${list.map((it) => rowHtml(it, items.indexOf(it))).join('')}</div></details>`;
     }).join('');
     const checks = st.checks.map((c) => `<div class="imp-check ${c.ok ? 'ok' : 'bad'}">${c.ok ? '✓' : '✗'} ${esc(c.label)}${c.ok || c.got == null ? '' : `: dapat RM${KK.fmt(c.got)}, statement RM${c.want == null ? '?' : KK.fmt(c.want)}`}${c.detail ? ` (${esc(c.detail)})` : ''}</div>`).join('');
-    body.innerHTML = `
+    const aiHead = st.bank === 'ai' ? `<div class="note-box">
+        <strong>${esc(st.bankName)}</strong>, ${st.rows.length} transaksi
+        <select class="input" id="impAcc" style="margin-top:8px" aria-label="Akaun">${accounts().map((a) => `<option value="${esc(a.id)}" ${a.id === st.account_id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
+      </div>` : '';
+    body.innerHTML = st.bank === 'ai' ? `${aiHead}
+      ${res.already ? '<div class="note-box warn-box" style="margin-top:10px">Gambar ni pernah import. Baris yang sepadan tak ditanda.</div>' : ''}
+      ${groupHtml}
+      <div class="imp-foot"><button class="btn" id="impGo"></button></div>` : `
       <div class="note-box">
         <strong>${esc(acc.name)}</strong>, statement ${esc(dayLabel(st.date).split(', ')[1])} ${esc(st.date.slice(0, 4))}, ${st.rows.length} baris
         <div style="margin-top:8px">${checks}</div>
@@ -1504,6 +1575,8 @@
     refresh();
     const again = $('#impAgain', sh);
     if (again) again.onclick = openImportSheet;
+    const accSel = $('#impAcc', sh);
+    if (accSel) accSel.onchange = () => { st.account_id = accSel.value; renderImport(sh, st, window.KKImport.classify(st, data)); };
     body.addEventListener('change', (e) => {
       const t = e.target;
       if (t.dataset.inc != null) { const it = items[+t.dataset.inc]; it.include = t.checked; t.closest('.imp-row').classList.toggle('off', !t.checked); }
@@ -1541,7 +1614,7 @@
       <div class="note-box">${demo ? 'Mode demo. Data contoh disimpan dalam browser ni je.' : `Connected ke Apps Script.<br>${queue.length ? `<strong>${queue.length}</strong> perubahan tunggu sync.` : 'Semua perubahan dah sync.'}${syncError ? `<br>Ralat terakhir: ${esc(syncError)}` : ''}`}</div>
       <div class="form-grid" style="margin-top:14px">
         ${demo ? '' : '<button class="btn" id="sSync">Sync sekarang</button>'}
-        ${demo ? '' : '<button class="btn ghost" id="sImport">Import statement (PDF)</button>'}
+        ${demo ? '' : '<button class="btn ghost" id="sImport">Import resit / statement</button>'}
         ${demo ? '' : '<button class="btn ghost" id="sLink">Copy link setup</button>'}
         <button class="btn ghost" id="sCsv">Export transaksi (CSV)</button>
         <button class="btn ghost" id="sDisc">${demo ? 'Keluar demo' : 'Tukar connection'}</button>
