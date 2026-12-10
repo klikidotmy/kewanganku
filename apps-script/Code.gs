@@ -411,7 +411,7 @@ function scan_(body) {
 /** Saves the Gemini key sent from the app's settings, after checking Google accepts it. */
 function setKey_(key) {
   key = String(key || '').trim();
-  if (!/^[A-Za-z0-9_\-]{20,}$/.test(key)) throw new Error('Format kunci tak betul');
+  if (!/^[A-Za-z0-9._\-]{20,}$/.test(key)) throw new Error('Format kunci tak betul');
   const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': key }, muteHttpExceptions: true });
   if (res.getResponseCode() !== 200) throw new Error('Google tolak kunci ni (' + res.getResponseCode() + ')');
   PropertiesService.getScriptProperties().setProperty('GEMINI_API_KEY', key);
