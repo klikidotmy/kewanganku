@@ -1442,9 +1442,26 @@
     });
   }
 
+  // One-time Gemini key: the person pastes it here, Apps Script checks it with Google and keeps it in Script Properties.
+  function keyForm(sh, onDone) {
+    const body = $('#impBody', sh);
+    body.innerHTML = `<div class="note-box">Sekali sahaja: buka <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>, tekan <strong>Create API key</strong>, copy, tampal sini.</div>
+      <input class="input" id="gemKey" type="password" placeholder="Kunci Gemini" autocomplete="off" style="margin-top:12px">
+      <button class="btn" id="gemSave" style="margin-top:10px">Simpan</button>
+      <p class="hint" id="gemMsg"></p>`;
+    $('#gemSave', sh).onclick = async () => {
+      const key = $('#gemKey', sh).value.trim(), msg = $('#gemMsg', sh);
+      if (!key) return;
+      msg.textContent = 'Tengah semak...';
+      try { await post({ action: 'setkey', key }); toast('Kunci AI disimpan'); onDone(); }
+      catch (e) { msg.textContent = /Unknown action/.test(e.message) ? 'Apps Script belum dikemas kini.' : e.message; }
+    };
+  }
+
   async function scanImages(sh, files) {
     const body = $('#impBody', sh);
     const fail = (msg) => {
+      if (msg === null) return;
       body.innerHTML = `<div class="note-box">${msg}</div><div class="btn-row one"><button class="btn ghost" id="impAgain">Cuba lagi</button></div>`;
       $('#impAgain', sh).onclick = openImportSheet;
     };
@@ -1463,7 +1480,7 @@
     } catch (e) {
       const m = String(e && e.message || e);
       return fail(/Unknown action/.test(m) ? 'Apps Script belum dikemas kini. Tampal Code.gs baru dan deploy New version.'
-        : /GEMINI_API_KEY/.test(m) ? 'Kunci Gemini belum diset. Apps Script > Project Settings > Script Properties: GEMINI_API_KEY.'
+        : /GEMINI_API_KEY/.test(m) ? (keyForm(sh, () => scanImages(sh, files)), null)
         : `Gagal baca gambar: ${esc(m)}`);
     }
     const rows = (out && out.rows || []).filter((r) => num(r.amount) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(String(r.date)))
@@ -1616,6 +1633,7 @@
         ${demo ? '' : '<button class="btn" id="sSync">Sync sekarang</button>'}
         ${demo ? '' : '<button class="btn ghost" id="sImport">Import resit / statement</button>'}
         ${demo ? '' : '<button class="btn ghost" id="sLink">Copy link setup</button>'}
+        ${demo ? '' : '<button class="btn ghost" id="sKey">Kunci AI (Gemini)</button>'}
         <button class="btn ghost" id="sCsv">Export transaksi (CSV)</button>
         <button class="btn ghost" id="sDisc">${demo ? 'Keluar demo' : 'Tukar connection'}</button>
       </div>
@@ -1625,6 +1643,8 @@
       if (s) s.onclick = () => { closeSheet(); sync().then(() => toast(syncError ? 'Sync fail' : 'Dah sync')); };
       const im = $('#sImport', sh);
       if (im) im.onclick = openImportSheet;
+      const ky = $('#sKey', sh);
+      if (ky) ky.onclick = () => { const body = document.createElement('div'); body.id = 'impBody'; sh.querySelector('.form-grid').replaceWith(body); keyForm(sh, () => closeSheet()); };
       const lk = $('#sLink', sh);
       if (lk) lk.onclick = async () => {
         const link = setupLink();

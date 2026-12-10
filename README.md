@@ -24,7 +24,7 @@ PWA kewangan peribadi. Data disimpan dalam Google Sheet sendiri melalui Apps Scr
 4. Deploy > New deployment > Web app. Execute as: **Me**. Who has access: **Anyone**. Deploy dan salin URL yang berakhir dengan `/exec`.
 5. Buka app, tampal URL dan token, tekan Sambung.
 
-Untuk scan gambar: dapatkan kunci API di aistudio.google.com/apikey, kemudian Apps Script > Project Settings > Script Properties > tambah `GEMINI_API_KEY`. Pilihan: `GEMINI_MODEL` (default `gemini-flash-latest`).
+Untuk scan gambar: dapatkan kunci API di aistudio.google.com/apikey dan tampal dalam app (Settings > Kunci AI, atau bila diminta masa import). Apps Script semak kunci tu dengan Google dan simpan dalam Script Properties sebagai `GEMINI_API_KEY`. Pilihan: `GEMINI_MODEL` (default `gemini-flash-latest`).
 
 Kemas kini kod Apps Script nanti: Deploy > Manage deployments > edit > Version: New version. Jangan buat New deployment, sebab URL akan bertukar.
 
