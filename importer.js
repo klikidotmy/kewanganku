@@ -213,7 +213,7 @@
     if (/TIME DOTCOM|TIMEDOTCOM|TIME FIBRE|TIME INTERNET/.test(m)) return P('cat:cat_telco', 'Time WiFi', { commitment_id: 'com_time', why: 'Time WiFi' });
     if (/YTL COMM|Y-MAX/.test(m)) return P('cat:cat_telco', 'Yes', { commitment_id: 'com_telcoabi', why: 'Yes = telco Abi' });
     if (/\bTNB\b|TENAGA NASIONAL/.test(m)) return P('cat:cat_elektrik', 'Bil TNB', { conf: 'semak', why: 'TNB: check rumah mak (119G) atau Amanjaya' });
-    if (/AIR DARUL AMAN|SYARIKAT AIR DARUL|\bSADA\b/.test(m)) return P('cat:cat_air', 'Bil air SADA', { why: 'SADA' });
+    if (/AIR DARUL AMAN|SYARIKAT AIR D(ARUL)?\b|\bSADA\b/.test(m)) return P('cat:cat_air', 'Bil air SADA', { why: 'SADA' });
     if (/MOOMOO/.test(m)) return P(`tr:${acc}>acc_moomoo`, 'Deposit Moomoo', { why: 'Moomoo' });
     if (/VERSA/.test(m)) return P(`tr:${acc}>acc_versa`, 'Deposit Versa', { why: 'Versa' });
     if (/SERVICE TAX|RETAIL INTEREST|FINANCE CHARGE|LATE (PAYMENT )?CHARGE|ANNUAL FEE|^DEBIT ADVICE/.test(m)) return P('cat:cat_caj', title(name), { conf: /DEBIT ADVICE/.test(m) ? 'semak' : 'auto', why: 'Caj bank' });
@@ -331,8 +331,38 @@
     return `${r.dir === 'in' ? 'Dari' : 'Kepada'} ${title(r.party || r.kind)}${r.memo ? ` (${r.memo})` : ''}`;
   }
 
+  // Maybank / MAE app screenshots: the AI copies each description as printed ("MBB CT NAME* memo",
+  // "SALE DEBIT SHOP* town", "41637588 MONEYMATCH SDN. BHD* REF", "KWSP 0712..."). Split here into the
+  // kind / party / memo a Maybank PDF row has, so the Maybank rules (card payments, KWSP, family, QR...) apply to scans too.
+  const MAE_KIND = /^(MBB CT|MAE QR|DUITNOW QR|DUITNOW AUTODB|SALE DEBIT|IBK FUND TFR|FUND TRANSFER|FPX PAYMENT|CMS-DIRECT DEBIT|ESI PYMT DEBIT|SVG GIRO CR|TRANSFER FR A\/C|TRANSFER TO A\/C)\s*-?\s*/i;
+  const isRef = (w) => w.length >= 6 && ((/\d/.test(w) && /^[A-Z0-9-]+$/i.test(w)) || /^[A-Z]{14,}$/.test(w));
+  function parseMae(text) {
+    text = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!text) return null;
+    const star = text.indexOf('*');
+    let left = (star < 0 ? text : text.slice(0, star)).trim();
+    const right = star < 0 ? '' : text.slice(star + 1).trim();
+    let kind = '';
+    const m = left.match(MAE_KIND);
+    if (m) { kind = m[1].toUpperCase(); left = left.slice(m[0].length); }
+    const w = left.split(' ').filter(Boolean);
+    if (!kind) while (w.length && isRef(w[0])) w.shift();
+    while (w.length > 1 && isRef(w[w.length - 1])) w.pop();
+    let party = w.join(' ').replace(/[\s,]+$/, '');
+    let memo = /[a-z]/.test(right) ? right.replace(/[\s,]+$/, '') : '';
+    // "2612031123080664 2026120301301 * SYARIKAT AIR D": references first, biller after the star.
+    if (!party && right) { party = right.split(' ').filter((x) => !isRef(x)).join(' '); memo = ''; if (!kind) kind = 'BILL PAYMENT'; }
+    if (/^\d{6,}Q$/i.test(party)) party = '';
+    return { kind, party, memo, lines: [party, memo].filter(Boolean) };
+  }
+
   function classifyRow(st, r, hist, catOk, cats) {
-    if (st.bank === 'ai') return classifyAi(r, hist, catOk);
+    if (st.bank === 'ai') {
+      const mae = st.account_id === 'acc_maybank' && r.text ? parseMae(r.text) : null;
+      if (!mae) return classifyAi(r, hist, catOk);
+      Object.assign(r, mae);
+      return classifyRow(Object.assign({}, st, { bank: 'mbb' }), r, hist, catOk, cats);
+    }
     const rule = st.bank === 'uob' ? ruleUob(r) : ruleMaybank(r);
     if (rule && rule.conf === 'auto') return rule;
     const note = (rule && rule.note) || noteFor(st, r);
@@ -454,10 +484,10 @@
     const key = (it) => norm(it.row.merchant || it.row.party || it.row.kind);
     const taken = new Set();
     items.forEach((rf) => {
-      if (rf.row.dir !== 'in' || rf.sel === 'skip' || rf.dup) return;
+      if (rf.row.dir !== 'in' || !rf.sel.startsWith('cat:') || rf.dup) return;
       let best = null;
       items.forEach((ch) => {
-        if (ch.row.dir !== 'out' || ch.dup || taken.has(ch) || !same(ch.row.amount, rf.row.amount)) return;
+        if (ch.row.dir !== 'out' || !ch.sel.startsWith('cat:') || ch.dup || taken.has(ch) || !same(ch.row.amount, rf.row.amount)) return;
         if (key(ch) !== key(rf) || ch.row.date > rf.row.date) return;
         const dd = Date.parse(rf.row.date) - Date.parse(ch.row.date);
         if (!best || dd < best.dd) best = { ch, dd };
@@ -511,7 +541,7 @@
     return parse(lines);
   }
 
-  const api = { hash, pdfLines, detect, parse, parseMaybank, parseUob, classify, toTx, splitTng, readFile, norm, title, fmt };
+  const api = { hash, pdfLines, detect, parse, parseMaybank, parseUob, parseMae, classify, toTx, splitTng, readFile, norm, title, fmt };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.KKImport = api;
 })(typeof window !== 'undefined' ? window : globalThis);
