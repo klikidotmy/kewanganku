@@ -346,12 +346,13 @@ const SCAN_SCHEMA = {
           date: { type: 'STRING' },
           amount: { type: 'NUMBER' },
           dir: { type: 'STRING', enum: ['out', 'in'] },
+          text: { type: 'STRING' },
           merchant: { type: 'STRING' },
           detail: { type: 'STRING' },
           category_id: { type: 'STRING' },
           sure: { type: 'BOOLEAN' }
         },
-        required: ['date', 'amount', 'dir', 'merchant', 'category_id', 'sure']
+        required: ['date', 'amount', 'dir', 'text', 'merchant', 'category_id', 'sure']
       }
     }
   },
@@ -373,7 +374,9 @@ function scan_(body) {
     'Return every money movement shown, as rows:',
     '- A receipt is ONE row: the final total paid (after discount, tax, rounding), not the line items. Put the main items in detail, short.',
     '- A statement or app screenshot: one row per transaction listed. Skip balances, totals, subtotals, pending holds that are later reversed, and rows cut off so the amount cannot be read.',
-    '- The same transaction shown in two images is one row.',
+    '- The same transaction shown in two images is one row. Screenshots of a scrolled list overlap: a row cut at the top or bottom of one image is usually whole in the next; use the whole copy. Different transactions with the same amount (three DuitNow QR RM3.00 with different references) stay separate rows.',
+    '- Bank app lists (Maybank MAE "Transaction History") group rows under date headers ("7 Dec 2026", "Today", "Yesterday"). Every row takes the date of the header above it, even when that header is in an earlier image. Red amounts with a minus are out, green amounts are in.',
+    '- text: the description exactly as printed, every line of it joined with one space, keeping codes, reference numbers, names, the * separator and any note after it (for example "MBB CT AHMAD BIN ALI* CC Settlement", "41637588 MONEYMATCH SDN. BHD* MMCJGA5DP3SBC8"). Do not clean it up. For a receipt: the shop name as printed.',
     '- date as YYYY-MM-DD. When the year is missing, use the latest date not after today.',
     '- amount positive, in RM. dir "out" for money spent or sent, "in" for money received, refunds and cashback.',
     '- merchant: the shop or person, cleaned up in Title Case, without codes or reference numbers.',

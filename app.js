@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '2.13.0';
+  const VERSION = '2.14.0';
   const LS = { cfg: 'kk_cfg', data: 'kk_data', queue: 'kk_queue', ui: 'kk_ui' };
   const EXP_GROUPS = [
     ['Fixed', '🏛️'], ['Household', '🏠'], ['Telco', '📱'], ['Transport', '🚗'],
@@ -1513,7 +1513,8 @@
     }
     const rows = (out && out.rows || []).filter((r) => num(r.amount) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(String(r.date)))
       .map((r, i) => ({ idx: i, date: r.date, amount: round2(num(r.amount)), dir: r.dir === 'in' ? 'in' : 'out', merchant: String(r.merchant || '').trim(),
-        raw: [r.merchant, r.detail].filter(Boolean).join(' · '), category_id: r.category_id, sure: !!r.sure, lines: [] }));
+        text: String(r.text || '').trim(), raw: String(r.text || '').trim() || [r.merchant, r.detail].filter(Boolean).join(' · '),
+        category_id: r.category_id, sure: !!r.sure, lines: [] }));
     if (!rows.length) return fail('Takde transaksi yang boleh dibaca dalam gambar ni.');
     const accId = idx.acc[out.account_id] ? out.account_id : '';
     const dates = rows.map((r) => r.date).sort();
