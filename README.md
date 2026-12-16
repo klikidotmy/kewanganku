@@ -53,5 +53,5 @@ Token bot tak pernah masuk repo ni atau app.
 | Transactions | id, date, type (expense / income / transfer / adjust), amount, account_id, to_account_id, category_id, commitment_id, note, source, created_at, updated_at |
 | Accounts | id, name, type, group (debit / credit / borrowed / invest), last4, opening_balance (hutang negatif), credit_limit, color, order, archived, note |
 | Categories | id, name, kind, group, icon, budget, order, archived |
-| Commitments | id, name, amount, due_day, category_id, account_id, start_month, end_month, active, note |
+| Commitments | id, name, amount, due_day, category_id, account_id, start_month, end_month, active, note, kind, to_account_id, partial, auto (TRUE = app rekod sendiri bila sampai hari bulan) |
 | Settings | opening_date: transaksi sebelum tarikh ni disimpan sebagai sejarah dan tak ubah baki akaun |

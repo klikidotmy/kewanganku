@@ -251,6 +251,31 @@
       .sort((a, b) => (num(a.c.due_day) || 99) - (num(b.c.due_day) || 99));
   }
 
+  /* Auto debit: a fixed-amount commitment marked "auto" records itself once its due day arrives this month.
+     The id is fixed per commitment and month, so two devices (or a reload) never record it twice. */
+  function autoPayOps() {
+    const today = todayStr(), m = today.slice(0, 7), day = Number(today.slice(8, 10));
+    const [y, mo] = m.split('-').map(Number);
+    const dim = new Date(y, mo, 0).getDate();
+    const ops = [];
+    (data.commitments || []).forEach((c) => {
+      if (c.active === false || !isOn(c.auto)) return;
+      const kind = commitKind(c), amt = num(c.amount), due = Math.min(num(c.due_day), dim);
+      if (kind === 'income' || !(amt > 0) || !due || !c.account_id || day < due) return;
+      if ((c.start_month && String(c.start_month) > m) || (c.end_month && String(c.end_month) < m)) return;
+      if (kind === 'transfer' && !c.to_account_id) return;
+      const id = `auto_${c.id}_${m}`;
+      if ((data.transactions || []).some((t) => t.id === id || (t.commitment_id === c.id && payMonth(t) === m))) return;
+      ops.push({ op: 'upsert', tab: 'Transactions', row: {
+        id, date: `${m}-${String(due).padStart(2, '0')}`, type: kind, amount: amt,
+        account_id: c.account_id, to_account_id: kind === 'transfer' ? c.to_account_id : '',
+        category_id: kind === 'transfer' ? '' : (c.category_id || ''), commitment_id: c.id,
+        note: `${c.name} (auto debit)`, source: 'auto'
+      } });
+    });
+    return ops;
+  }
+
   /* ---------- writes: optimistic + queued ---------- */
   function applyLocal(op) {
     const key = TAB_KEY[op.tab];
@@ -295,6 +320,8 @@
       data = j.data;
       queue.forEach(applyLocal);
       reindex();
+      const auto = autoPayOps();
+      if (auto.length) { auto.forEach(applyLocal); reindex(); queue.push(...auto); save(LS.queue, queue); }
       save(LS.data, data);
       syncError = '';
       lastSync = new Date().toTimeString().slice(0, 5);
@@ -303,6 +330,7 @@
       syncError = String(e.message || e);
     } finally {
       syncing = false; setSync();
+      if (queue.length && !syncError && navigator.onLine) setTimeout(sync, 0);
     }
   }
 
@@ -1271,6 +1299,7 @@
         <label>Bulan mula (pilihan)<input class="input" id="kStart" type="month" value="${esc(c.start_month)}"></label>
         <label>Bulan akhir (pilihan, contoh ansuran)<input class="input" id="kEnd" type="month" value="${esc(c.end_month)}"></label>
         <label class="tick-row" id="kPartL"><input type="checkbox" id="kPart" ${isOn(c.partial) ? 'checked' : ''}><span>Boleh bayar sikit-sikit<small>Kekal terbuka sampai jumlah sebulan cukup</small></span></label>
+        <label class="tick-row" id="kAutoL"><input type="checkbox" id="kAuto" ${isOn(c.auto) ? 'checked' : ''}><span>Auto bayar bila sampai tarikh<small>Untuk auto debit: app rekod sendiri jumlah sebulan pada hari bulan tu</small></span></label>
       </div>
       <div class="btn-row ${isNew ? 'one' : ''}">
         ${isNew ? '' : `<button class="btn danger" id="kToggle">${c.active === false ? 'Aktifkan' : 'Hentikan'}</button>`}
@@ -1281,6 +1310,7 @@
         $('#kToL', sh).style.display = k === 'transfer' ? '' : 'none';
         $('#kCatL', sh).style.display = k === 'transfer' ? 'none' : '';
         $('#kPartL', sh).style.display = k === 'income' ? 'none' : '';
+        $('#kAutoL', sh).style.display = k === 'income' ? 'none' : '';
         $('#kFromT', sh).textContent = k === 'transfer' ? 'Dari akaun' : k === 'income' ? 'Masuk ke akaun' : 'Bayar guna akaun';
         const want = k === 'income' ? 'income' : 'expense';
         const cat = $('#kCat', sh);
@@ -1301,7 +1331,8 @@
           category_id: k === 'transfer' ? '' : $('#kCat', sh).value,
           account_id: $('#kAcc', sh).value, to_account_id: k === 'transfer' ? $('#kTo', sh).value : '',
           start_month: $('#kStart', sh).value, end_month: $('#kEnd', sh).value,
-          partial: k !== 'income' && $('#kPart', sh).checked
+          partial: k !== 'income' && $('#kPart', sh).checked,
+          auto: k !== 'income' && $('#kAuto', sh).checked
         });
         closeSheet();
         commit([{ op: 'upsert', tab: 'Commitments', row }], 'Komitmen saved');
