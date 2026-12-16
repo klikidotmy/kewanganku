@@ -166,6 +166,13 @@
   const title = (s) => String(s || '').toLowerCase().replace(/(^|[\s\-(\/.&])([a-z])/g, (x, a, b) => a + b.toUpperCase()).trim();
   const words2 = (k) => k.split(' ').filter((w) => w.length > 1 || /\d/.test(w)).slice(0, 2).join(' ');
 
+  // Categories folded into others when the list was trimmed (Dis 2026). Old ids in rules and history land here.
+  const CAT_ALIAS = {
+    cat_qr: 'cat_makan', cat_ptptn: 'cat_loan', cat_elektrik: 'cat_bil', cat_air: 'cat_bil', cat_telco: 'cat_bil', cat_sub: 'cat_bil',
+    cat_caj: 'cat_bil', cat_minyak: 'cat_transport', cat_tol: 'cat_transport', cat_servis: 'cat_transport', cat_grab: 'cat_transport',
+    cat_sihat: 'cat_rumah', cat_hiburan: 'cat_shopping', cat_sekali: 'cat_lain', cat_simpan: 'cat_lain'
+  };
+
   // Keyword rules for shops, applied after exact history so the person's own past choices win. Order matters.
   const SHOP_RULES = [
     [/PHARMACY|FARMASI|WATSON|GUARDIAN|\bCARING\b|KLINIK|CLINIC|\bHOSP(ITAL)?\b|DENTAL|PERGIGIAN/, 'cat_sihat'],
@@ -406,7 +413,7 @@
     if (qr && r.dir === 'out') {
       // QR merchant names are often squashed together (AYAMGORENGMAHAPRIMA), so look for food words inside them.
       if (/AYAM|KAFE|CAFE|NASI|SEAFOOD|RESTORAN|MAKAN|BURGER|KOPI|MEE|SATE|ROTI|MIXUE|KEDAIMAKAN|WARUNG|WARONG/.test(r.party.toUpperCase().replace(/[^A-Z]/g, '')) && catOk('cat_makan', 'expense')) return P('cat:cat_makan', note, { why: 'QR kedai makan' });
-      return P('cat:cat_qr', note, { conf: r.amount >= 100 ? 'semak' : 'auto', why: r.amount >= 100 ? 'QR jumlah besar: check' : 'Bayar DuitNow QR' });
+      return P('cat:cat_qr', note, { qr: true, conf: r.amount >= 100 ? 'semak' : 'auto', why: r.amount >= 100 ? 'QR jumlah besar: check' : 'Bayar DuitNow QR' });
     }
     if (r.category_id && catOk(r.category_id, want)) return P(`cat:${r.category_id}`, note, { conf: 'semak', why: 'Cadangan AI' });
     return P(r.dir === 'in' ? 'cat:cat_masuklain' : 'cat:cat_lain', note, { conf: 'semak', why: 'Takde match' });
@@ -460,7 +467,9 @@
     const hist = buildHistory(ctx.transactions, ctx.excludeSource);
     const cats = {};
     (ctx.categories || []).forEach((c) => { if (!c.archived) cats[c.id] = c; });
-    const catOk = (id, kind) => !!cats[id] && cats[id].kind === kind;
+    // Merged categories: an old id from a rule or past record points at the category it was folded into.
+    const resolveCat = (id) => (cats[id] ? id : CAT_ALIAS[id] && cats[CAT_ALIAS[id]] ? CAT_ALIAS[id] : id);
+    const catOk = (id, kind) => { const c = cats[resolveCat(id)]; return !!c && c.kind === kind; };
     const accOk = {};
     (ctx.accounts || []).forEach((a) => { if (!a.archived) accOk[a.id] = 1; });
     const comOk = {};
@@ -472,6 +481,7 @@
         if (!accOk[from] || (to && !accOk[to])) { p.sel = `tr:${st.account_id}>`; p.conf = 'semak'; p.why += ' (akaun tak wujud dalam app)'; }
       }
       if (p.sel === 'tng' && !accOk.acc_tng) { p.sel = `tr:${st.account_id}>`; p.conf = 'semak'; }
+      if (p.sel.startsWith('cat:')) p.sel = `cat:${resolveCat(p.sel.slice(4))}`;
       if (p.sel.startsWith('cat:') && !cats[p.sel.slice(4)]) { p.sel = `cat:${p.row && p.row.dir === 'in' ? 'cat_masuklain' : 'cat_lain'}`; p.conf = 'semak'; }
       return p;
     };
@@ -482,8 +492,39 @@
       const dup = p.sel === 'skip' ? null : findDup(st, r, p, ctx.transactions, used);
       return Object.assign({ row: r, id: `imp_${st.bank}${st.period.replace('-', '')}_${hash(`${r.idx}|${r.date}|${r.amount}|${r.raw}`)}`, include: p.sel !== 'skip' && !dup, dup }, p);
     });
+    splitQr(st, items, ctx.transactions || [], source, cats);
     pairRefunds(items);
     return { source, already, items };
+  }
+
+  // QR payments to people: pasar malam is on Monday and Thursday, and there several stalls are paid one after another.
+  // A meal is one QR a day. So a Monday or Thursday with two or more QR payments is groceries, anything else is eating out.
+  const QR_NOTE = /^(QR |TNG ke )/i;
+  function splitQr(st, items, txs, source, cats) {
+    if (!cats.cat_dapur || !cats.cat_makan) return;
+    const isQr = (it) => {
+      if (it.row.dir !== 'out' || it.dup || it.sel === 'skip') return false;
+      if (!/^cat:(cat_makan|cat_dapur)$/.test(it.sel)) return false;
+      if (it.qr) return true;
+      const raw = String(it.row.raw || '').toUpperCase();
+      if (st.bank === 'ai') return QR_NOTE.test(String(it.note || ''));
+      return st.bank === 'mbb' && !merchantName(it.row) && /\b(MAE QR|DUITNOW QR|QR PAY)\b/.test(raw);
+    };
+    const qrs = items.filter(isQr);
+    const perDay = {};
+    qrs.forEach((it) => { perDay[it.row.date] = (perDay[it.row.date] || 0) + 1; });
+    txs.forEach((t) => {
+      if (t.source === source || t.type !== 'expense' || !QR_NOTE.test(String(t.note || ''))) return;
+      if (t.category_id !== 'cat_dapur' && t.category_id !== 'cat_makan') return;
+      const d = String(t.date).slice(0, 10);
+      if (perDay[d] !== undefined) perDay[d] += 1;
+    });
+    qrs.forEach((it) => {
+      const wd = new Date(`${it.row.date}T12:00:00`).getDay();
+      const pasar = (wd === 1 || wd === 4) && perDay[it.row.date] >= 2;
+      it.sel = pasar ? 'cat:cat_dapur' : 'cat:cat_makan';
+      it.why = pasar ? `Pasar malam: ${perDay[it.row.date]} QR hari ${wd === 1 ? 'Isnin' : 'Khamis'}` : 'QR makan (sekali sehari)';
+    });
   }
 
   // A card credit that refunds a charge on the same statement (same merchant, same amount, charged on or before the
