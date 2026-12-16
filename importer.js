@@ -299,7 +299,7 @@
     if (/PUAN ZAINI/.test(party)) return P('cat:cat_makabah', `Kepada mak${memo ? `: ${memo}` : ''}`, { conf: 'semak', why: 'Pindahan kepada mak' });
     if (/MADIHA/.test(party)) {
       if (/susu|pampers|lampin|ubat anak/i.test(memo)) return P('cat:cat_anak', `Isteri: ${memo}`, { conf: 'semak', why: 'Nota pindahan' });
-      return P('cat:cat_isteri', `Belanja isteri${memo ? ` (${memo})` : ''}`, { conf: /^(belanja|bwlanja|elaun|duit|bulanan)/i.test(memo) ? 'auto' : 'semak', why: 'Pindahan kepada isteri' });
+      return wifeTransfer(memo);
     }
     if (/^MBBQR\d+/.test(party)) return P('cat:cat_qr', 'QR Maybank', { why: 'DuitNow QR peniaga' });
     if (/TIKTOK SHOP/.test(party) && /QR/.test(all)) return P('cat:cat_shopping', 'TikTok Shop (QR)', { why: 'TikTok Shop' });
@@ -419,10 +419,19 @@
     return P(r.dir === 'in' ? 'cat:cat_masuklain' : 'cat:cat_lain', note, { conf: 'semak', why: 'Takde match' });
   }
 
+  // Money sent to the wife only counts as her monthly allowance when the transfer note says so ("belanja").
+  // Anything else is usually money to buy something, so it goes to Lain-lain for a check.
+  const WIFE_ALLOWANCE = /\b(belanja|bwlanja|blanja|elaun|bulanan)\b/i;
+  function wifeTransfer(memo, text) {
+    if (WIFE_ALLOWANCE.test(text || memo || '')) return P('cat:cat_isteri', `Duit belanja isteri${memo ? ` (${memo})` : ''}`, { commitment_id: 'com_isteri', why: 'Nota "belanja" = duit belanja isteri' });
+    return P('cat:cat_lain', `Kepada Madiha${memo ? ` (${memo})` : ''}`, { conf: 'semak', why: 'Pindahan ke isteri tanpa nota belanja: semak' });
+  }
+
   // Rows read from a photo or screenshot: past records for the same merchant win, then the AI's own pick.
   function classifyAi(r, hist, catOk) {
     const note = r.merchant || r.raw;
     const want = r.dir === 'in' ? 'income' : 'expense';
+    if (r.dir === 'out' && /MADIHA/i.test(note || '')) return wifeTransfer('', `${r.raw || ''} ${r.memo || ''}`);
     const ex = hist.exact(norm(note)) || hist.fuzzy(norm(note));
     if (ex && ex.share >= 0.6) {
       const [type, sel] = ex.v.split('|');
