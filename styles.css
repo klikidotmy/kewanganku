@@ -675,3 +675,7 @@ body.private .money { filter: blur(7px); transition: filter .2s; }
 @media (min-width: 720px) { .home-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .home-tiles .tile:last-child:nth-child(odd) { grid-column: span 2; min-height: 0; }
 @media (min-width: 720px) { .home-tiles .tile:last-child:nth-child(odd) { grid-column: auto; } }
+
+/* v2.20: duit masuk dari mana */
+.src-row .row-main .bar { margin-top: 7px; height: 5px; }
+.src-row .row-amt .money { font-size: 15px; }

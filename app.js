@@ -553,6 +553,8 @@
           <small>${pHas ? `Lepas ${fmt(savingsOf(pm))}` : ''}</small></button>
       </div>
 
+      ${incomeSources(m)}
+
       <div class="section">
           ${sectionHead('', 'Transaksi terkini', '', `<button class="link-btn" data-act="tab" data-tab="tx">Semua</button>`)}
           ${recent.length ? `<div class="list">${recent.slice(0, 4).map(txRow).join('')}</div>`
@@ -560,6 +562,55 @@
       </div>
 
       <button class="trend-link" data-act="tab" data-tab="trend">${icon('trend')}<span>Trend 6 bulan</span>${icon('chevR')}</button>`;
+  }
+
+  /* Where this month's money came in from: income grouped by category, with the accounts it landed in. */
+  function incomeByCat(m) {
+    const by = {};
+    monthTx(m).filter((t) => t.type === 'income').forEach((t) => {
+      const k = t.category_id || '';
+      const e = by[k] || (by[k] = { id: k, sum: 0, n: 0, accs: {}, txs: [] });
+      e.sum += num(t.amount); e.n += 1; e.txs.push(t);
+      e.accs[t.account_id] = (e.accs[t.account_id] || 0) + num(t.amount);
+    });
+    return Object.values(by).sort((a, b) => b.sum - a.sum);
+  }
+  function incomeSources(m) {
+    const list = incomeByCat(m);
+    if (!list.length) return '';
+    const total = list.reduce((n, e) => n + e.sum, 0);
+    return `<div class="section">
+      ${sectionHead('', 'Duit masuk dari mana', '', `<span class="aside money">${fmt(total)}</span>`)}
+      <div class="list src-list">${list.map((e) => {
+        const c = idx.cat[e.id];
+        const pct = total ? Math.round((e.sum / total) * 100) : 0;
+        const accs = Object.keys(e.accs).sort((a, b) => e.accs[b] - e.accs[a]).map((id) => (idx.acc[id] || {}).name || '?');
+        return `<button class="row src-row" data-act="income-src" data-id="${esc(e.id)}">
+          <span class="row-ico">${esc(c ? c.icon : '•')}</span>
+          <span class="row-main"><span class="t">${esc(c ? c.name : 'Tanpa kategori')}</span>
+            <span class="s">${e.n} kali, masuk ${esc(accs.slice(0, 2).join(', '))}${accs.length > 2 ? ` +${accs.length - 2}` : ''}</span>
+            <span class="bar ok"><i style="width:${Math.max(2, pct)}%"></i></span></span>
+          <span class="row-amt pos"><span class="money">${fmt(e.sum)}</span><small>${pct}%</small></span>
+        </button>`;
+      }).join('')}</div>
+    </div>`;
+  }
+  function openIncomeSrcSheet(id) {
+    const e = incomeByCat(ui.month).find((x) => x.id === id);
+    if (!e) return;
+    const c = idx.cat[id];
+    const accs = Object.keys(e.accs).sort((a, b) => e.accs[b] - e.accs[a]);
+    openSheet(`${sheetHead(`${c ? c.icon + ' ' : ''}${c ? c.name : 'Tanpa kategori'}`)}
+      <div class="note-box"><div style="font-size:12.5px">Duit masuk ${esc(monthLabel(ui.month))}</div>
+        <div style="font-size:28px;font-weight:800" class="money pos">${fmt(e.sum)}</div>
+        ${accs.map((a) => `<div>${esc((idx.acc[a] || {}).name || '?')}: <b class="money">${fmt(e.accs[a])}</b></div>`).join('')}</div>
+      <div class="field-label" style="margin-top:16px"><span>${e.n} transaksi</span></div>
+      <div class="list">${e.txs.map(txRow).join('')}</div>`, (sh) => {
+      sh.addEventListener('click', (ev) => {
+        const r = ev.target.closest('[data-act="edit-tx"]');
+        if (r) { const t = data.transactions.find((x) => x.id === r.dataset.id); if (t) openTxSheet({ tx: t }); }
+      });
+    });
   }
 
   /* Instalment progress: any active expense commitment with both start_month and end_month. */
@@ -1782,6 +1833,7 @@
     else if (act === 'manage-budget') openBudgetEditor();
     else if (act === 'group') openGroupSheet(a.dataset.g);
     else if (act === 'cat-budget') openCatBudgetSheet(a.dataset.id);
+    else if (act === 'income-src') openIncomeSrcSheet(a.dataset.id);
     else if (act === 'import') openImportSheet();
   });
   document.addEventListener('input', (e) => {
