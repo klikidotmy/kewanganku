@@ -520,11 +520,50 @@
       if (perDay[d] !== undefined) perDay[d] += 1;
     });
     qrs.forEach((it) => {
+      const name = qrPayee(st, it);
+      // A name that says what the shop sells decides it. Otherwise it is a guess to check.
+      const kind = shopKind(name);
+      if (kind) { it.sel = `cat:${kind}`; it.conf = 'auto'; it.why = kind === 'cat_dapur' ? 'Kedai barang dapur' : 'Kedai makan'; return; }
+      const person = isPerson(name);
+      // The person's own past choice for this payee beats the day guess; a shop with a settled history needs no check.
+      if (/^(Sama macam|Hampir sama)/.test(it.why || '')) {
+        if (person) { it.conf = 'semak'; it.why = `Nama orang: ${it.why}, semak`; }
+        return;
+      }
       const wd = new Date(`${it.row.date}T12:00:00`).getDay();
       const pasar = (wd === 1 || wd === 4) && perDay[it.row.date] >= 2;
       it.sel = pasar ? 'cat:cat_dapur' : 'cat:cat_makan';
-      it.why = pasar ? `Pasar malam: ${perDay[it.row.date]} QR hari ${wd === 1 ? 'Isnin' : 'Khamis'}` : 'QR makan (sekali sehari)';
+      it.conf = 'semak';
+      const guess = pasar ? `pasar malam (${perDay[it.row.date]} QR hari ${wd === 1 ? 'Isnin' : 'Khamis'})` : 'makan';
+      it.why = person ? `Nama orang: teka ${guess}, semak` : `Kedai tak dikenali: teka ${guess}, semak`;
     });
+  }
+
+  // The payee behind a QR row: the Maybank party, or the note of a screenshot row without its "QR " / "TNG ke " prefix.
+  function qrPayee(st, it) {
+    if (st.bank === 'mbb' && it.row.party) return String(it.row.party);
+    return String(it.note || it.row.merchant || '').replace(QR_NOTE, '');
+  }
+  // Business words in a payee name. Anything without one is read as a person (stall owners take QR in their own name).
+  const BIZ = /\b(ENTERPRISE|ENTERPRISES|ENT|SDN|BHD|PLT|TRADING|RESOURCES|LEGACY|GLOBAL|EMPIRE|VENTURES?|SERVICES?|HOLDINGS|GROUP|STORE|SHOP|MART|MARKET|KEDAI|RESTORAN|RESTAURANT|CAFE|KAFE|KITCHEN|FOOD|BAKERY|STATION|CENTRE|CENTER|FAMILY|MERCHANT|MBBQR\d*)\b/;
+  const PERSON = /\b(BIN|BINTI|BTE|BT|A\/L|A\/P|AL|AP)\b/;
+  function isPerson(name) {
+    const n = String(name || '').toUpperCase().replace(/[^A-Z0-9\/ ]/g, ' ');
+    if (PERSON.test(n)) return true;
+    return !BIZ.test(n) && !/ENT$|ENTERPRISE|EMPIRE|LEGACY|MART$|KITCHEN|RESTORAN|KEDAI/.test(n.replace(/ /g, ''));
+  }
+  // Whole words on the spaced name, so a person called Ameer or Fatehah is not read as MEE or TEH. Squashed QR names
+  // (AYAMGORENGMAHAPRIMA) only match the longer words that never sit inside a name.
+  const MEAL_W = /\b(AYAM|KAFE|CAFE|NASI|SEAFOOD|RESTORAN|RESTAURANT|MAKAN|BURGER|KOPI|MEE|SATE|SATAY|ROTI|MIXUE|WARUNG|WARONG|KITCHEN|FOOD|BAKERY|CAKE|KEK|DIMSUM|MAMAK|TOMYAM|SUSHI|PIZZA|LAKSA|BAKAR|GORENG|TEH|DRINKS?|JUICE|SHAKE|KOPITIAM|CHICKEN|BBQ)\b/;
+  const MEAL_S = /SEAFOOD|RESTORAN|RESTAURANT|KEDAIMAKAN|MIXUE|BURGER|KITCHEN|BAKERY|WARUNG|WARONG|NASILEMAK|NASIKANDAR|AYAMGORENG|KOPITIAM/;
+  const GROCERY_W = /\b(MART|MINIMART|MARKET|PASAR|RUNCIT|BORONG|SAYUR|GROCER|GROCERY|FRESH|PASARAYA|SUPERMARKET|HYPERMARKET)\b/;
+  const GROCERY_S = /MINIMART|MINIMARKET|PASARAYA|SUPERMARKET|HYPERMARKET|KEDAIRUNCIT|PASARMINI/;
+  function shopKind(name) {
+    const spaced = String(name || '').toUpperCase().replace(/[^A-Z]+/g, ' ');
+    const squashed = spaced.replace(/ /g, '');
+    if (MEAL_W.test(spaced) || MEAL_S.test(squashed)) return 'cat_makan';
+    if (GROCERY_W.test(spaced) || GROCERY_S.test(squashed)) return 'cat_dapur';
+    return null;
   }
 
   // A card credit that refunds a charge on the same statement (same merchant, same amount, charged on or before the
