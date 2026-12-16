@@ -253,6 +253,7 @@
 
   /* Auto debit: a fixed-amount commitment marked "auto" records itself once its due day arrives this month.
      The id is fixed per commitment and month, so two devices (or a reload) never record it twice. */
+  const same2 = (a, b) => Math.abs(num(a) - num(b)) < 0.005;
   function autoPayOps() {
     const today = todayStr(), m = today.slice(0, 7), day = Number(today.slice(8, 10));
     const [y, mo] = m.split('-').map(Number);
@@ -1683,6 +1684,11 @@
     if (go) go.onclick = () => {
       const ops = [];
       items.forEach((it) => {
+        // A statement row that matches an auto debit the app recorded: keep that record, take the statement's real amount and date.
+        const ad = it.dup && it.dup.source === 'auto' ? it.dup : null;
+        if (ad && (!same2(num(ad.amount), it.row.amount) || String(ad.date).slice(0, 10) !== it.row.date)) {
+          ops.push({ op: 'upsert', tab: 'Transactions', row: { id: ad.id, amount: it.row.amount, date: it.row.date, source: res.source } });
+        }
         if (!it.include || it.sel === 'skip') return;
         const rows = KK.toTx(st, Object.assign({}, it, { note: String(it.note || '').trim(), commitment_id: it.sel === it.origSel ? it.commitment_id : '' }), res.source);
         rows.forEach((row) => ops.push({ op: 'upsert', tab: 'Transactions', row }));

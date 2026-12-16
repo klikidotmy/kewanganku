@@ -433,9 +433,11 @@
     (transactions || []).forEach((t) => {
       if (used.has(t.id)) return;
       if (t.account_id !== st.account_id && t.to_account_id !== st.account_id) return;
-      if (!(same(Number(t.amount), want) || same(Number(t.amount), r.amount))) return;
       const dd = Math.abs(Date.parse(String(t.date).slice(0, 10)) - d0) / 864e5;
-      if (!(dd <= 2)) return;
+      // An auto debit the app recorded itself matches its commitment even when the real amount differs (USD charges).
+      const autoHit = t.source === 'auto' && p.commitment_id && t.commitment_id === p.commitment_id && dd <= 5;
+      if (!autoHit && !(same(Number(t.amount), want) || same(Number(t.amount), r.amount))) return;
+      if (!autoHit && !(dd <= 2)) return;
       if (!best || dd < best.dd) best = { t, dd };
     });
     if (best) used.add(best.t.id);
