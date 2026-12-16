@@ -679,3 +679,5 @@ body.private .money { filter: blur(7px); transition: filter .2s; }
 /* v2.20: duit masuk dari mana */
 .src-row .row-main .bar { margin-top: 7px; height: 5px; }
 .src-row .row-amt .money { font-size: 15px; }
+.bar.warn i { background: var(--warn); }
+.src-row .row-main .s.neg { color: var(--bad); }

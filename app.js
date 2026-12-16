@@ -880,12 +880,17 @@
 
       <div class="section">
         ${sectionHead('', 'Budget ikut kategori', `${money(s.expense)} dari ${money(budTotal)}`, `<button class="link-btn" data-act="manage-budget">Edit</button>`)}
-        ${budgeted.length ? `<div class="ring-grid">${budgeted.map((c) => {
-          const sp = s.cats[c.id] || 0, bud = num(c.budget);
-          return `<button class="ring-tile" data-act="cat-budget" data-id="${esc(c.id)}">
-            ${budgetRing(sp, bud, '')}
-            <span class="rt-name" title="${esc(c.name)}">${esc(c.icon)} ${esc(shortCat(c.name))}</span>
-            <span class="rt-amt"><b class="money ${sp > bud ? 'neg' : ''}">${fmtShort(sp)}</b><small>/${fmtShort(bud)}</small></span>
+        ${budgeted.length ? `<div class="list src-list">${budgeted.map((c) => ({ c, sp: s.cats[c.id] || 0, bud: num(c.budget) }))
+          .sort((a, b) => b.sp - a.sp || b.bud - a.bud).map(({ c, sp, bud }) => {
+          const pct = bud ? Math.round((sp / bud) * 100) : 0;
+          const cls = sp > bud + 0.004 ? 'over' : pct >= 85 ? 'warn' : 'ok';
+          const left = bud - sp;
+          return `<button class="row src-row" data-act="cat-budget" data-id="${esc(c.id)}">
+            <span class="row-ico">${esc(c.icon)}</span>
+            <span class="row-main"><span class="t">${esc(c.name)}</span>
+              <span class="s ${cls === 'over' ? 'neg' : ''}">${left < -0.004 ? `Lebih ${money(-left)}` : `Baki ${money(left)}`}</span>
+              <span class="bar ${cls}"><i style="width:${Math.min(100, Math.max(sp > 0 ? 2 : 0, pct))}%"></i></span></span>
+            <span class="row-amt ${cls === 'over' ? 'neg' : ''}"><span class="money">${fmt(sp)}</span><small>${pct}% dari ${fmtShort(bud)}</small></span>
           </button>`;
         }).join('')}</div>` : '<div class="empty">Belum set budget kategori.</div>'}
       </div>
