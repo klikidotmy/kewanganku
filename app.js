@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '2.14.1';
+  const VERSION = '2.14.2';
   const LS = { cfg: 'kk_cfg', data: 'kk_data', queue: 'kk_queue', ui: 'kk_ui' };
   const EXP_GROUPS = [
     ['Fixed', '🏛️'], ['Household', '🏠'], ['Telco', '📱'], ['Transport', '🚗'],
@@ -1561,6 +1561,9 @@
     const acc = idx.acc[st.account_id];
     const items = res.items;
     items.forEach((it) => { it.origSel = it.origSel || it.sel; });
+    // Scans: a date after today is a misread, so ask for a check.
+    const today = todayStr();
+    if (st.bank === 'ai') items.forEach((it) => { if (it.row.date > today && it.sel !== 'skip') { it.conf = 'semak'; it.why = 'Tarikh lepas hari ini: check tarikh'; } });
     const expCats = categories('expense'), incCats = categories('income');
     const others = accounts().filter((a) => a.id !== st.account_id);
     const options = (it) => {
@@ -1579,7 +1582,9 @@
         <label class="imp-tick"><input type="checkbox" data-inc="${i}" ${it.include ? 'checked' : ''} aria-label="Import baris ni"></label>
         <div class="imp-main">
           <div class="imp-top"><input class="imp-note" data-note="${i}" value="${esc(it.note)}" maxlength="120" aria-label="Nota"><span class="money ${it.row.dir === 'in' ? 'pos' : ''}">${it.row.dir === 'in' ? '+' : '-'}RM${fmtAbs(it.row.amount)}</span></div>
-          <div class="imp-raw">${esc(fmtD(it.row.date))}, ${esc(it.row.raw)}</div>
+          ${st.bank === 'ai'
+            ? `<div class="imp-dated"><input type="date" class="imp-date${it.row.date > today ? ' bad' : ''}" data-date="${i}" value="${esc(it.row.date)}" max="${esc(today)}" aria-label="Tarikh"><span class="imp-raw">${esc(it.row.raw)}</span></div>`
+            : `<div class="imp-raw">${esc(fmtD(it.row.date))}, ${esc(it.row.raw)}</div>`}
           ${it.dup ? `<div class="imp-why dup">Dah ada: ${esc(it.dup.note || TX_LABEL[it.dup.type])}, ${esc(fmtD(String(it.dup.date)))}</div>` : `<div class="imp-why">${esc(it.why || '')}</div>`}
           <select class="input imp-sel" data-sel="${i}">${options(it)}</select>
         </div>
@@ -1626,6 +1631,11 @@
     body.addEventListener('change', (e) => {
       const t = e.target;
       if (t.dataset.inc != null) { const it = items[+t.dataset.inc]; it.include = t.checked; t.closest('.imp-row').classList.toggle('off', !t.checked); }
+      if (t.dataset.date != null) {
+        const it = items[+t.dataset.date];
+        if (/^\d{4}-\d{2}-\d{2}$/.test(t.value)) { it.row.date = t.value; t.classList.toggle('bad', t.value > today); }
+        else t.value = it.row.date;
+      }
       if (t.dataset.sel != null) {
         const it = items[+t.dataset.sel];
         it.sel = t.value;
