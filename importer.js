@@ -318,7 +318,7 @@
 
   function ruleUob(r) {
     const m = r.merchant.toUpperCase();
-    if (/^PAYMENT REC'?D/.test(m)) return P('skip', 'Bayaran kad (direkod dari akaun bank)', { why: 'Bayaran masuk kad sudah direkod sebagai pindahan dari Maybank' });
+    if (/^PAYMENT REC(EIVED|'?D)|^PAYMENT - THANK|^PAYMENT THANK YOU/.test(m)) return P('skip', 'Bayaran kad (direkod dari akaun bank)', { why: 'Bayaran masuk kad sudah direkod sebagai pindahan dari Maybank' });
     if (r.dir === 'in') return P('cat:cat_masuklain', `Refund ${title(r.merchant)}`, { conf: 'semak', why: 'Kredit/refund' });
     return merchantRule(r.merchant, 'uob', r.amount);
   }
@@ -358,8 +358,14 @@
 
   function classifyRow(st, r, hist, catOk, cats) {
     if (st.bank === 'ai') {
+      // UOB card app screenshots: the printed description is the card's merchant descriptor, as on the PDF statement.
+      if (st.account_id === 'acc_uob' && r.text) {
+        if (!r.aiMerchant) r.aiMerchant = r.merchant;
+        Object.assign(r, { merchant: r.text, kind: r.text, where: r.text });
+        return classifyRow(Object.assign({}, st, { bank: 'uob' }), r, hist, catOk, cats);
+      }
       const mae = st.account_id === 'acc_maybank' && r.text ? parseMae(r.text) : null;
-      if (!mae) return classifyAi(r, hist, catOk);
+      if (!mae) return classifyAi(Object.assign(r, r.aiMerchant ? { merchant: r.aiMerchant } : {}), hist, catOk);
       Object.assign(r, mae);
       return classifyRow(Object.assign({}, st, { bank: 'mbb' }), r, hist, catOk, cats);
     }
@@ -402,6 +408,7 @@
       if (/AYAM|KAFE|CAFE|NASI|SEAFOOD|RESTORAN|MAKAN|BURGER|KOPI|MEE|SATE|ROTI|MIXUE|KEDAIMAKAN|WARUNG|WARONG/.test(r.party.toUpperCase().replace(/[^A-Z]/g, '')) && catOk('cat_makan', 'expense')) return P('cat:cat_makan', note, { why: 'QR kedai makan' });
       return P('cat:cat_qr', note, { conf: r.amount >= 100 ? 'semak' : 'auto', why: r.amount >= 100 ? 'QR jumlah besar: check' : 'Bayar DuitNow QR' });
     }
+    if (r.category_id && catOk(r.category_id, want)) return P(`cat:${r.category_id}`, note, { conf: 'semak', why: 'Cadangan AI' });
     return P(r.dir === 'in' ? 'cat:cat_masuklain' : 'cat:cat_lain', note, { conf: 'semak', why: 'Takde match' });
   }
 
