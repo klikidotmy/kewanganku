@@ -55,3 +55,4 @@ Token bot tak pernah masuk repo ni atau app.
 | Categories | id, name, kind, group, icon, budget, order, archived |
 | Commitments | id, name, amount, due_day, category_id, account_id, start_month, end_month, active, note, kind, to_account_id, partial, auto (TRUE = app rekod sendiri bila sampai hari bulan) |
 | Settings | opening_date: transaksi sebelum tarikh ni disimpan sebagai sejarah dan tak ubah baki akaun |
+| Sampel Percuma, Belanja Content | Rekod cukai, diisi terus dalam Sheet. App tak baca atau tulis tab ni |
