@@ -267,7 +267,7 @@
         if (/\bSAL/.test(all)) return P('cat:cat_gaji', 'Gaji KLIKI', { commitment_id: 'com_gaji', why: 'KLIKI Sal = gaji' });
         return P('cat:cat_komisen', 'KLIKI', { conf: 'semak', why: 'Dari KLIKI, jenis tak jelas' });
       }
-      if (/AIRPAY/.test(party)) return P('cat:cat_masuklain', 'Airpay (ShopeePay)', { why: 'Airpay' });
+      if (/AIRPAY/.test(party)) return P('cat:cat_shopee', 'Komisen Shopee (Airpay)', { why: 'Airpay = komisen Shopee' });
       if (/BANTUAN|\bSTR\b|SUMBANGAN TUNAI/.test(all)) return P('cat:cat_bantuan', 'Bantuan kerajaan', { why: 'Bantuan' });
       if (/HIBAH|PROFIT PAID|DIVIDEN/.test(all)) return P('cat:cat_dividen', title(kind), { why: 'Hibah/untung bank' });
       if (own) return P('tr:acc_mbsb>acc_maybank', 'Pindah dari akaun sendiri', { conf: 'semak', why: 'Dari nama sendiri, akaun asal tak tertera' });
