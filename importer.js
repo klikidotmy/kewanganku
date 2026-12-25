@@ -260,7 +260,7 @@
     const own = /MUHAMMAD AZIZI HAFI|AZIZI HAFIZUDDIN/.test(party);
     if (r.dir === 'in') {
       if (/MONEYMATCH/.test(party)) return P('cat:cat_affiliate', 'Komisen TikTok (MoneyMatch)', { why: 'MoneyMatch = komisen TikTok' });
-      if (/PIPO/.test(party)) return P('cat:cat_shopee', 'Komisen Shopee (PIPO)', { why: 'PIPO = komisen Shopee' });
+      if (/PIPO/.test(party)) return P('cat:cat_affiliate', 'Komisen TikTok (PIPO)', { why: 'PIPO = komisen TikTok' });
       if (/KLIKI/.test(party)) {
         const pv = all.match(/\bPV\d+/);
         if (pv) return P('cat:cat_komisen', `Komisen KLIKI (${pv[0]})`, { commitment_id: 'com_komisen', why: 'KLIKI PV = komisen kerja' });
