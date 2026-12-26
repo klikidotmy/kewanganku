@@ -689,30 +689,41 @@
   }
 
   /* ---------- overview tahunan ---------- */
-  /* Income from before the app existed sits in the Settings tab: key "sejarah_<tahun>_<id kategori>", value = 12 amounts
-     split by "|" from Januari. "sejarah_<tahun>_nota" says what is still missing. Months with real transactions win. */
-  function pastIncome() {
+  /* Totals from before the app existed sit in the Settings tab, 12 amounts split by "|" from Januari:
+     "sejarah_<tahun>_<id kategori>" = duit masuk, "belanja_<tahun>_<id kategori>" = belanja, "belanja_<tahun>_simpan" = saving.
+     "sejarah_<tahun>_nota" says what is still missing. Months with real transactions win. */
+  const PAST_GROUP = 'Tunai, kad & e-wallet';
+  const PAST_CAT = { // money that left the bank account without saying what it was spent on
+    tunai: { name: 'Duit tunai (ATM)', icon: '🏧', group: PAST_GROUP },
+    kad: { name: 'Bayar kad kredit', icon: '💳', group: PAST_GROUP },
+    ewallet: { name: 'Topup e-wallet', icon: '📲', group: PAST_GROUP }
+  };
+  const ovCat = (id) => idx.cat[id] || PAST_CAT[id] || {};
+  function pastYears() {
     const out = {};
     Object.keys((data && data.settings) || {}).forEach((k) => {
-      const hit = /^sejarah_(\d{4})_(.+)$/.exec(k);
+      const hit = /^(sejarah|belanja)_(\d{4})_(.+)$/.exec(k);
       if (!hit) return;
-      const y = out[hit[1]] = out[hit[1]] || { cats: {}, note: '' };
-      if (hit[2] === 'nota') y.note = String(data.settings[k]);
-      else y.cats[hit[2]] = String(data.settings[k]).split('|').map((v) => num(v.trim()));
+      const y = out[hit[2]] = out[hit[2]] || { in: {}, out: {}, note: '' };
+      if (hit[3] === 'nota') y.note = String(data.settings[k]);
+      else y[hit[1] === 'belanja' ? 'out' : 'in'][hit[3]] = String(data.settings[k]).split('|').map((v) => num(v.trim()));
     });
     return out;
   }
   function yearStats(year, past) {
-    const old = past[year] || { cats: {}, note: '' };
+    const old = past[year] || { in: {}, out: {}, note: '' };
     const now = todayStr().slice(0, 7);
     const months = MON_S.map((_, i) => {
       const m = `${year}-${String(i + 1).padStart(2, '0')}`;
       const s = monthStats(m);
       const x = { m, income: s.income, expense: s.expense, cats: s.cats, saving: savingsOf(m), tx: monthTx(m).length, partial: m === now };
-      if (!x.income) Object.keys(old.cats).forEach((c) => {
-        const v = num(old.cats[c][i]);
-        if (v) { x.income += v; x.cats[c] = (x.cats[c] || 0) + v; }
+      const fill = (rows, k) => Object.keys(rows).forEach((c) => {
+        const v = num(rows[c][i]);
+        if (v && c === 'simpan') x.saving += v;
+        else if (v) { x[k] += v; x.cats[c] = (x.cats[c] || 0) + v; }
       });
+      if (!x.income) fill(old.in, 'income');
+      if (!x.expense) fill(old.out, 'expense');
       x.income = round2(x.income); x.expense = round2(x.expense);
       x.has = !!(x.income || x.expense);
       x.net = round2(x.income - x.expense);
@@ -752,7 +763,7 @@
   }
 
   function trendView() {
-    const past = pastIncome();
+    const past = pastYears();
     const thisYear = todayStr().slice(0, 4);
     const years = [...new Set([thisYear, ...Object.keys(past), ...(data.transactions || []).map((t) => String(t.date).slice(0, 4))])]
       .filter((y) => /^\d{4}$/.test(y) && y <= thisYear).sort();
@@ -765,8 +776,8 @@
     const avg = (k) => (base.length ? base.reduce((n, x) => n + x[k], 0) / base.length : 0);
     const ranked = base.slice().sort((a, b) => b.net - a.net), peak = withData.slice().sort((a, b) => b.income - a.income)[0];
 
-    // Compare with last year only over the same finished months, and only when both years are fully recorded.
-    const same = before && before.whole && y.whole && !before.note && !y.note && Number(before.year) === Number(y.year) - 1
+    // Compare with last year only over the same finished months, and only when both years have spending too.
+    const same = before && before.whole && y.whole && Number(before.year) === Number(y.year) - 1
       ? full.map((x) => [x, before.months[Number(x.m.slice(5)) - 1]]) : [];
     const canCompare = same.length > 0 && same.every(([, b]) => b.has);
     const spanOf = canCompare ? [...new Set(same.length < 12 ? [shortMonth(full[0].m), shortMonth(full[full.length - 1].m)] : [])].join('-') : '';
@@ -796,16 +807,16 @@
 
     const spend = {}, earn = {};
     y.months.forEach((x) => Object.keys(x.cats).forEach((id) => {
-      const c = idx.cat[id] || {};
+      const c = ovCat(id);
       if (c.kind === 'income') earn[id] = (earn[id] || 0) + x.cats[id];
       else { const g = c.group || 'Lifestyle'; spend[g] = (spend[g] || 0) + x.cats[id]; }
     }));
-    const byGroup = EXP_GROUPS.filter(([g]) => spend[g]).map(([g, ic]) => ({ name: g, icon: ic, sum: spend[g] })).sort((a, b) => b.sum - a.sum);
+    const byGroup = EXP_GROUPS.concat([[PAST_GROUP, '💳']]).filter(([g]) => spend[g]).map(([g, ic]) => ({ name: g, icon: ic, sum: spend[g] })).sort((a, b) => b.sum - a.sum);
     const bySource = Object.keys(earn).map((id) => ({ name: (idx.cat[id] || {}).name || 'Tanpa kategori', icon: (idx.cat[id] || {}).icon || '•', sum: earn[id] })).sort((a, b) => b.sum - a.sum);
 
     const others = full.filter((x) => x.m !== cur.m && x.expense);
-    const catRows = Object.keys(idx.cat).filter((id) => idx.cat[id].kind !== 'income').map((id) => ({
-      c: idx.cat[id], now: cur.cats[id] || 0, av: others.length ? others.reduce((n, x) => n + (x.cats[id] || 0), 0) / others.length : 0
+    const catRows = Object.keys(Object.assign({}, PAST_CAT, idx.cat)).filter((id) => ovCat(id).kind !== 'income').map((id) => ({
+      c: ovCat(id), now: cur.cats[id] || 0, av: others.length ? others.reduce((n, x) => n + (x.cats[id] || 0), 0) / others.length : 0
     })).filter((r) => r.now).sort((a, b) => b.now - a.now).slice(0, 8);
 
     const line = (label, sub, val, cls) => `<div class="row"><span class="row-main"><span class="t">${label}</span>${sub ? `<span class="s">${sub}</span>` : ''}</span><span class="row-amt ${cls || ''}"><span class="money">${val}</span></span></div>`;

@@ -1,5 +1,5 @@
 const PREFIX = 'kewanganku-'; // the three apps share one origin, so only ever touch our own caches
-const CACHE = `${PREFIX}v2.26.0`;
+const CACHE = `${PREFIX}v2.27.0`;
 const SHELL = ['./', 'index.html', 'styles.css', 'importer.js', 'app.js', 'manifest.webmanifest', 'corak.svg', 'icons/baki-v2-192.png', 'icons/baki-v2-512.png', 'icons/baki-v2-touch-180.png'];
 
 self.addEventListener('install', (e) => {
