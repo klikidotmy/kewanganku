@@ -360,7 +360,7 @@ main { padding: 14px 16px calc(var(--safe-b) + 150px); outline: none; max-width:
 .seg button.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
 .seg button.on[data-v="expense"] { color: var(--bad); }
 .seg button.on[data-v="income"] { color: var(--good); }
-.seg button.on[data-v="transfer"] { color: var(--bar); }
+.seg button.on[data-v="transfer"] { color: var(--xfer); }
 .amount-display { text-align: center; margin: 18px 0 8px; font-weight: 800; font-size: 42px; line-height: 1.1; letter-spacing: -.02em; }
 .amount-display .cur { font-size: 18px; color: var(--muted); margin-right: 6px; vertical-align: .9em; }
 .amount-display.zero { color: var(--muted); }
@@ -518,7 +518,8 @@ body.private .money { filter: blur(7px); transition: filter .2s; }
 .home-tl .tl-dot { width: 18px; height: 18px; }
 
 /* ---------- money colours: green masuk, red keluar, blue pindah, grey pelarasan, amber amaran ---------- */
-:root { --xfer: #1565FF; }
+/* transfers are neither income nor spending: grey, so blue only ever means "tap me" */
+:root { --xfer: var(--text-2); }
 .xfer { color: var(--xfer); }
 .hc-in { color: #5BE39A; }
 .hc-out { color: #FF8A8E; }
@@ -529,8 +530,6 @@ body.private .money { filter: blur(7px); transition: filter .2s; }
 .row-amt.faint .money { color: var(--muted); }
 .imp-row .money:not(.pos) { color: var(--bad); }
 .mini b.money { color: var(--bad); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --xfer: #6EA0FF; } }
-:root[data-theme="dark"] { --xfer: #6EA0FF; }
 
 /* hero: two big numbers, Masuk and Keluar */
 .hero-compact .hc-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
