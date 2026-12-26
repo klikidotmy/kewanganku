@@ -1,6 +1,6 @@
 const PREFIX = 'kewanganku-'; // the three apps share one origin, so only ever touch our own caches
-const CACHE = `${PREFIX}v2.23.0`;
-const SHELL = ['./', 'index.html', 'styles.css', 'importer.js', 'app.js', 'manifest.webmanifest', 'icons/baki-192.png', 'icons/baki-512.png', 'icons/baki-touch-180.png'];
+const CACHE = `${PREFIX}v2.23.1`;
+const SHELL = ['./', 'index.html', 'styles.css', 'importer.js', 'app.js', 'manifest.webmanifest', 'icons/baki-v2-192.png', 'icons/baki-v2-512.png', 'icons/baki-v2-touch-180.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

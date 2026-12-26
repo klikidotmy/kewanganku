@@ -52,7 +52,7 @@
   --coral: #F2696D;
   --scrim: rgba(5, 10, 25, .55);
   --brand-fill: #1565FF;
-  --mark-fill: linear-gradient(140deg, #1B2A6B 0%, #2447F0 100%);
+  --mark-fill: #1565FF;
   --font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
