@@ -2,7 +2,8 @@
 (() => {
   'use strict';
 
-  const VERSION = '2.14.2';
+  // Read from this script's own ?v= in index.html, so the number in Settings always matches the released one.
+  const VERSION = ((document.currentScript && document.currentScript.src || '').match(/[?&]v=([\d.]+)/) || [])[1] || '';
   const LS = { cfg: 'kk_cfg', data: 'kk_data', queue: 'kk_queue', ui: 'kk_ui' };
   const EXP_GROUPS = [
     ['Fixed', '🏛️'], ['Household', '🏠'], ['Telco', '📱'], ['Transport', '🚗'],
@@ -45,7 +46,10 @@
   let data = load(LS.data, null);
   let queue = load(LS.queue, []);
   const ui = Object.assign({ tab: 'home', month: null, private: false, lastAccount: null, search: '' }, load(LS.ui, {}));
-  ui.month = ui.month || todayStr().slice(0, 7);
+  // Always open on the current month with an empty search; only the tab, privacy and last account carry over.
+  ui.month = todayStr().slice(0, 7);
+  ui.search = '';
+  let openDay = todayStr();
   let syncing = false;
   let syncError = '';
   let lastSync = '';
@@ -309,15 +313,18 @@
     if (!cfg || cfg.demo || syncing) return;
     if (!navigator.onLine) { setSync(); return; }
     syncing = true; setSync();
+    const conn = cfg;
     try {
-      if (queue.length) {
+      // Send everything in this one run: a second sync() in parallel could send a batch twice or drop one.
+      while (queue.length) {
         const batch = queue.slice(0, 50);
         await post({ action: 'ops', ops: batch });
+        if (cfg !== conn) return; // disconnected while waiting
         queue = queue.slice(batch.length);
         save(LS.queue, queue);
-        if (queue.length) { syncing = false; return sync(); }
       }
       const j = await post({ action: 'bootstrap' });
+      if (cfg !== conn) return;
       data = j.data;
       queue.forEach(applyLocal);
       reindex();
@@ -328,7 +335,7 @@
       lastSync = new Date().toTimeString().slice(0, 5);
       render();
     } catch (e) {
-      syncError = String(e.message || e);
+      if (cfg === conn) syncError = String(e.message || e);
     } finally {
       syncing = false; setSync();
       if (queue.length && !syncError && navigator.onLine) setTimeout(sync, 0);
@@ -458,11 +465,17 @@
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === navTab));
     app.dataset.tab = ui.tab;
     $('#pageTitle').textContent = TITLES[ui.tab];
-    $('#monthLabel').textContent = `${shortMonth(ui.month)} ${ui.month.slice(0, 4)}`;
+    const ml = $('#monthLabel');
+    ml.textContent = `${shortMonth(ui.month)} ${ui.month.slice(0, 4)}`;
+    ml.disabled = isCurMonth(ui.month);
+    ml.title = ml.disabled ? '' : 'Balik ke bulan ni';
     const v = { home: homeView, trend: trendView, plan: planView, tx: txView, accounts: accountsView }[ui.tab];
+    // A background sync redraws the page: keep the cursor in the search box if someone is typing there.
+    const typing = document.activeElement && document.activeElement.id === 'txSearch' ? document.activeElement.selectionStart : null;
     view.innerHTML = v();
+    if (typing !== null) { const f = $('#txSearch'); if (f) { f.focus(); try { f.setSelectionRange(typing, typing); } catch (err) { /* type=search */ } } }
     setSync();
-    save(LS.ui, ui);
+    save(LS.ui, { tab: ui.tab, private: ui.private, lastAccount: ui.lastAccount });
   }
 
   function sectionHead(_name, title, sub, aside) {
@@ -961,17 +974,32 @@
     </button>`;
   }
 
-  function txView() {
+  const SEARCH_MAX = 100;
+  function searchTx(q) {
+    return (data.transactions || []).filter((t) => [t.note, (idx.cat[t.category_id] || {}).name, (idx.acc[t.account_id] || {}).name, (idx.acc[t.to_account_id] || {}).name, String(t.amount), num(t.amount).toFixed(2), fmtAbs(num(t.amount))]
+      .join(' ').toLowerCase().includes(q))
+      .sort((x, y) => (String(y.date) + String(y.created_at)).localeCompare(String(x.date) + String(x.created_at)));
+  }
+  const sumType = (list, type) => list.reduce((n, t) => n + (t.type === type ? num(t.amount) : 0), 0);
+  // The list under the search box. A search covers every month; without one it shows the month picked above.
+  function txList() {
     const q = ui.search.trim().toLowerCase();
-    let list = monthTx(ui.month);
-    if (q) {
-      list = list.filter((t) => [t.note, (idx.cat[t.category_id] || {}).name, (idx.acc[t.account_id] || {}).name, (idx.acc[t.to_account_id] || {}).name, String(t.amount)]
-        .join(' ').toLowerCase().includes(q));
-    }
-    const s = monthStats(ui.month);
+    const found = q ? searchTx(q) : monthTx(ui.month);
+    if (!found.length) return `<div class="empty" style="margin-top:16px">${q ? 'Takde transaksi yang match.' : `Belum ada transaksi ${esc(monthLabel(ui.month))} lagi.`}</div>`;
     const days = {};
-    list.forEach((t) => { (days[t.date] = days[t.date] || []).push(t); });
-    const dayKeys = Object.keys(days).sort().reverse();
+    found.slice(0, q ? SEARCH_MAX : found.length).forEach((t) => { const d = String(t.date).slice(0, 10); (days[d] = days[d] || []).push(t); });
+    const inc = sumType(found, 'income'), exp = sumType(found, 'expense');
+    const year = todayStr().slice(0, 4);
+    return `${q ? `<div class="search-sum"><span><b>${found.length}</b> transaksi, semua bulan</span><span>${inc ? money(inc, true, 'pos') : ''}${exp ? money(-exp, false, 'neg') : ''}</span></div>` : ''}
+      ${Object.keys(days).sort().reverse().map((d) => {
+        const out = sumType(days[d], 'expense');
+        return `<div class="day-head"><span>${esc(dayLabel(d))}${d.slice(0, 4) !== year ? ` ${d.slice(0, 4)}` : ''}</span><span class="money">${out ? '-' + fmt(out) : ''}</span></div>
+          <div class="list">${days[d].map(txRow).join('')}</div>`;
+      }).join('')}
+      ${q && found.length > SEARCH_MAX ? `<p class="hint">Tunjuk ${SEARCH_MAX} yang terbaru. Tambah perkataan untuk kecilkan carian.</p>` : ''}`;
+  }
+  function txView() {
+    const s = monthStats(ui.month);
     return `
       <div class="mini-stats">
         <div><span>Masuk</span><strong class="pos money">${fmt(s.income)}</strong></div>
@@ -979,12 +1007,8 @@
         <div><span>Transaksi</span><strong>${monthTx(ui.month).length}</strong></div>
       </div>
       ${cfg && cfg.demo ? '' : `<button class="import-cta" data-act="import">${icon('upload')}<span><strong>Import resit / statement</strong></span>${icon('chevR')}</button>`}
-      <div class="search">${icon('search')}<input class="input" id="txSearch" type="search" placeholder="Cari nota, kategori, akaun, jumlah" value="${esc(ui.search)}" autocomplete="off"></div>
-      ${dayKeys.length ? dayKeys.map((d) => {
-        const out = days[d].filter((t) => t.type === 'expense').reduce((n, t) => n + num(t.amount), 0);
-        return `<div class="day-head"><span>${esc(dayLabel(d))}</span><span class="money">${out ? '-' + fmt(out) : ''}</span></div>
-          <div class="list">${days[d].map(txRow).join('')}</div>`;
-      }).join('') : `<div class="empty" style="margin-top:16px">${q ? 'Takde transaksi yang match.' : `Belum ada transaksi ${esc(monthLabel(ui.month))} lagi.`}</div>`}`;
+      <div class="search">${icon('search')}<input class="input" id="txSearch" type="search" aria-label="Cari transaksi semua bulan" placeholder="Cari semua bulan: nota, akaun, jumlah" value="${esc(ui.search)}" autocomplete="off"></div>
+      <div id="txList">${txList()}</div>`;
   }
 
   function setupView() {
@@ -1049,7 +1073,7 @@
   }
 
   /* ---------- sheets (bottom panels) ---------- */
-  let sheetKeyHandler = null;
+  let sheetKeyHandler = null, sheetTimer = 0;
   function openSheet(html, onMount) {
     closeSheet(true);
     const root = $('#sheetRoot');
@@ -1063,12 +1087,13 @@
   }
   function closeSheet(immediate) {
     const root = $('#sheetRoot');
+    clearTimeout(sheetTimer); // a sheet opened right after closing one must not be wiped by the old timer
     if (sheetKeyHandler) { document.removeEventListener('keydown', sheetKeyHandler); sheetKeyHandler = null; }
     if (!root.firstChild) return;
     if (immediate) { root.innerHTML = ''; return; }
     root.querySelector('.sheet').classList.remove('open');
     root.querySelector('.scrim').classList.remove('open');
-    setTimeout(() => { root.innerHTML = ''; }, 260);
+    sheetTimer = setTimeout(() => { root.innerHTML = ''; }, 260);
   }
   const sheetHead = (title) => `<div class="sheet-head"><h3>${esc(title)}</h3><button class="icon-btn" data-close-btn aria-label="Tutup">${icon('x')}</button></div>`;
 
@@ -1753,6 +1778,7 @@
       closeSheet();
       ui.tab = 'tx';
       ui.month = st.period;
+      ui.search = '';
       commit(ops, `${ops.length} transaksi masuk dari ${acc.name}`);
     };
   }
@@ -1814,7 +1840,8 @@
     if (!a || a.closest('#sheetRoot')) return;
     const act = a.dataset.act;
     if (act === 'tab') { ui.tab = a.dataset.tab; render(); window.scrollTo(0, 0); }
-    else if (act === 'month') { ui.month = shiftMonth(ui.month, +a.dataset.d); render(); }
+    else if (act === 'month') { ui.month = shiftMonth(ui.month, +a.dataset.d); ui.search = ''; render(); }
+    else if (act === 'month-now') { ui.month = todayStr().slice(0, 7); render(); }
     else if (act === 'add') openTxSheet();
     else if (act === 'edit-tx') { const tx = data.transactions.find((x) => x.id === a.dataset.id); if (tx) openTxSheet({ tx }); }
     else if (act === 'pay') {
@@ -1844,9 +1871,7 @@
   document.addEventListener('input', (e) => {
     if (e.target.id === 'txSearch') {
       ui.search = e.target.value;
-      const pos = e.target.selectionStart;
-      render();
-      const s = $('#txSearch'); s.focus(); try { s.setSelectionRange(pos, pos); } catch (err) { /* type=search */ }
+      $('#txList').innerHTML = txList();
     }
   });
   // The + button opens a small menu: scan a receipt/statement straight from the camera or gallery, or add by hand.
@@ -1888,7 +1913,17 @@
   document.querySelectorAll('[data-icon]').forEach((el) => { el.innerHTML = icon(el.dataset.icon); });
   window.addEventListener('online', sync);
   window.addEventListener('offline', setSync);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    // The app was left open overnight: refresh day counts, and move on to the new month if it was on the current one.
+    const now = todayStr();
+    if (now !== openDay) {
+      if (ui.month === openDay.slice(0, 7)) ui.month = now.slice(0, 7);
+      openDay = now;
+      if (data) render();
+    }
+    sync();
+  });
 
   /* ---------- demo data (fictional) ---------- */
   function demoData() {
