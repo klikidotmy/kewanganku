@@ -4,7 +4,7 @@
 
   // Read from this script's own ?v= in index.html, so the number in Settings always matches the released one.
   const VERSION = ((document.currentScript && document.currentScript.src || '').match(/[?&]v=([\d.]+)/) || [])[1] || '';
-  const LS = { cfg: 'kk_cfg', data: 'kk_data', queue: 'kk_queue', ui: 'kk_ui' };
+  const LS = { cfg: 'kk_cfg', data: 'kk_data', queue: 'kk_queue', ui: 'kk_ui', cukai: 'kk_cukai' };
   const EXP_GROUPS = [
     ['Fixed', '🏛️'], ['Household', '🏠'], ['Telco', '📱'], ['Transport', '🚗'],
     ['Family', '👨‍👩‍👦'], ['Lifestyle', '🍟'], ['Savings', '💰'], ['One Time', '🎯']
@@ -14,6 +14,7 @@
   const MONTHS = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
   const MON_S = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
   const DAYS = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
+  const CUKAI_CATS = ['Internet', 'Penggambaran', 'Suntingan', 'Langganan / software', 'Peralatan', 'Produk untuk review', 'Lain-lain']; // same list as the Sheet
   const TX_LABEL = { expense: 'Belanja', income: 'Masuk', transfer: 'Pindah', adjust: 'Pelarasan baki' };
 
   const ICONS = {
@@ -34,6 +35,7 @@
     trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
     target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
     camera: '<path d="M3 8a2 2 0 0 1 2-2h2.5l1.5-2h6l1.5 2H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/>',
+    receipt: '<path d="M5 3v18l2.3-1.5L9.7 21l2.3-1.5 2.3 1.5 2.4-1.5L19 21V3l-2.3 1.5L14.3 3 12 4.5 9.7 3 7.3 4.5z"/><path d="M9 9h6M9 13h6"/>',
     upload: '<path d="M12 15V4M7 8.5 12 4l5 4.5"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>'
   };
   const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -45,6 +47,8 @@
   let cfg = load(LS.cfg, null);
   let data = load(LS.data, null);
   let queue = load(LS.queue, []);
+  let cukaiQ = load(LS.cukai, []); // content-expense changes waiting to be saved: { action, id, row }
+  let cukaiErr = '', cukaiMark = 0;
   const ui = Object.assign({ tab: 'home', month: null, private: false, lastAccount: null, search: '' }, load(LS.ui, {}));
   // Always open on the current month with an empty search; only the tab, privacy and last account carry over.
   ui.month = todayStr().slice(0, 7);
@@ -323,10 +327,15 @@
         queue = queue.slice(batch.length);
         save(LS.queue, queue);
       }
+      await flushCukai(conn);
+      if (cfg !== conn) return;
+      const mark = cukaiMark, keep = data && data.cukai;
       const j = await post({ action: 'bootstrap' });
       if (cfg !== conn) return;
       data = j.data;
+      if (mark !== cukaiMark && keep) data.cukai = keep; // a receipt was saved while this was loading, so this list is older
       queue.forEach(applyLocal);
+      cukaiQ.forEach(applyCukai);
       reindex();
       const auto = autoPayOps();
       if (auto.length) { auto.forEach(applyLocal); reindex(); queue.push(...auto); save(LS.queue, queue); }
@@ -338,10 +347,12 @@
       if (cfg === conn) syncError = String(e.message || e);
     } finally {
       syncing = false; setSync();
-      if (queue.length && !syncError && navigator.onLine) setTimeout(sync, 0);
+      // Anything added while this run was busy goes out in the next one. A refused Cukai change waits for its retry button.
+      if ((queue.length || (cukaiQ.length && !cukaiErr)) && !syncError && navigator.onLine) setTimeout(sync, 0);
     }
   }
 
+  const waiting = () => queue.length + cukaiQ.length;
   function setSync() {
     const el = $('#syncState');
     if (!el) return;
@@ -349,9 +360,9 @@
     let label = lastSync ? `Updated ${lastSync}` : 'Sync';
     if (cfg && cfg.demo) label = 'Demo';
     else if (syncing) { label = 'Sync...'; el.classList.add('pending'); }
-    else if (!navigator.onLine) { label = queue.length ? `${queue.length} tunggu sync` : 'Offline'; el.classList.add('pending'); }
+    else if (!navigator.onLine) { label = waiting() ? `${waiting()} tunggu sync` : 'Offline'; el.classList.add('pending'); }
     else if (syncError) { label = 'Sync fail'; el.classList.add('error'); }
-    else if (queue.length) { label = `${queue.length} tunggu sync`; el.classList.add('pending'); }
+    else if (waiting()) { label = `${waiting()} tunggu sync`; el.classList.add('pending'); }
     el.innerHTML = `<span class="dot"></span>${label}`;
     el.title = syncError || '';
   }
@@ -359,7 +370,7 @@
   /* ---------- views ---------- */
   const GROUP_COLORS = { Fixed: '#4D8BFF', Household: '#45C987', Telco: '#A78BFA', Transport: '#F2B14C', Family: '#F2696D', Lifestyle: '#2EC4D6', Savings: '#9AA4B8', 'One Time': '#F08A50' };
   const INCOME_COLORS = ['#4D8BFF', '#45C987', '#A78BFA', '#F2B14C', '#2EC4D6', '#F08A50', '#9AA4B8'];
-  const TITLES = { home: 'Ringkasan', plan: 'Budget', tx: 'Transaksi', accounts: 'Akaun', trend: 'Trend' };
+  const TITLES = { home: 'Ringkasan', plan: 'Budget', tx: 'Transaksi', accounts: 'Akaun', trend: 'Trend', cukai: 'Cukai' };
   const isCurMonth = (m) => m === todayStr().slice(0, 7);
   /* A month counts as having data only when transactions span most of it; partial months are not used for comparisons. */
   function monthHasData(m) {
@@ -461,7 +472,7 @@
     if (!cfg || !data) { app.classList.add('setup-mode'); app.classList.remove('on-hero'); $('#pageTitle').textContent = 'baki.'; view.innerHTML = setupView(); bindSetup(); return; }
     app.classList.remove('setup-mode');
     if (!TITLES[ui.tab]) ui.tab = 'home';
-    const navTab = ui.tab === 'trend' ? 'home' : ui.tab;
+    const navTab = ui.tab === 'trend' || ui.tab === 'cukai' ? 'home' : ui.tab;
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === navTab));
     app.dataset.tab = ui.tab;
     app.classList.toggle('on-hero', ui.tab === 'home' || ui.tab === 'accounts'); // these two open with the blue header
@@ -470,7 +481,7 @@
     ml.textContent = `${shortMonth(ui.month)} ${ui.month.slice(0, 4)}`;
     ml.disabled = isCurMonth(ui.month);
     ml.title = ml.disabled ? '' : 'Balik ke bulan ni';
-    const v = { home: homeView, trend: trendView, plan: planView, tx: txView, accounts: accountsView }[ui.tab];
+    const v = { home: homeView, trend: trendView, cukai: cukaiView, plan: planView, tx: txView, accounts: accountsView }[ui.tab];
     // A background sync redraws the page: keep the cursor in the search box if someone is typing there.
     const typing = document.activeElement && document.activeElement.id === 'txSearch' ? document.activeElement.selectionStart : null;
     view.innerHTML = v();
@@ -575,7 +586,8 @@
             : `<div class="empty">Belum ada transaksi ${esc(monthLabel(m))} lagi.<br><button class="btn" data-act="add" style="width:auto;display:inline-flex;padding:10px 18px">Tambah transaksi</button></div>`}
       </div>
 
-      <button class="trend-link" data-act="tab" data-tab="trend">${icon('trend')}<span>Trend 6 bulan</span>${icon('chevR')}</button>`;
+      <button class="trend-link" data-act="tab" data-tab="trend">${icon('trend')}<span>Trend 6 bulan</span>${icon('chevR')}</button>
+      <button class="trend-link" data-act="tab" data-tab="cukai">${icon('receipt')}<span>Cukai content</span>${cukaiBadge()}${icon('chevR')}</button>`;
   }
 
   /* Where this month's money came in from: income grouped by category, with the accounts it landed in. */
@@ -1012,6 +1024,242 @@
       <div id="txList">${txList()}</div>`;
   }
 
+  /* ---------- Cukai: content expenses and receipts ----------
+     Rows live in the "Belanja Content" tab. A row shares its id with the transaction it belongs to.
+     Only totals of what is recorded are shown here. Tax itself is worked out in a separate private sheet. */
+  const cukaiReady = () => !!data && Array.isArray(data.cukai);
+  const cukaiOf = (id) => (id && cukaiReady() ? data.cukai.find((r) => r.id === id) : null) || null;
+  const cukaiDeduct = (r) => (r.kind === 'Modal' ? 0 : round2(num(r.amount) * num(r.pct) / 100));
+  const cukaiMissing = (r) => num(r.pct) > 0 && !(r.files || []).length && !String(r.receipt || '').trim();
+  const pctOf = (v) => Math.min(100, Math.max(0, Math.round(num(v))));
+
+  function cukaiBadge() {
+    if (!cukaiReady()) return '';
+    const n = data.cukai.filter((r) => cukaiMissing(r) && String(r.date).slice(0, 4) === todayStr().slice(0, 4)).length;
+    return n ? `<b class="pill bad">${n} belum ada resit</b>` : '';
+  }
+
+  // A repeat purchase (same first word) starts from the last percentage and category used for it.
+  function cukaiGuess(note) {
+    const word = (t) => (String(t || '').toLowerCase().match(/[a-z0-9]{4,}/) || [])[0];
+    const w = word(note);
+    const hit = w && (data.cukai || []).filter((r) => word(r.item) === w && num(r.pct) > 0).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
+    return { pct: hit ? num(hit.pct) : 100, category: hit ? hit.category : 'Lain-lain' };
+  }
+  function cukaiFromTx(t, extra) {
+    const cat = idx.cat[t.category_id], g = cukaiGuess(t.note);
+    return Object.assign({ id: t.id, date: String(t.date), item: t.note || (cat ? cat.name : 'Belanja'), category: g.category, kind: 'Belanja',
+      amount: round2(num(t.amount)), pct: g.pct, account: (idx.acc[t.account_id] || {}).name || '', note: '', receipt: '', files: [] }, extra || {});
+  }
+
+  function applyCukai(c) {
+    if (!cukaiReady()) return;
+    const i = data.cukai.findIndex((r) => r.id === c.id);
+    if (c.action === 'cukai_delete') { if (i >= 0) data.cukai.splice(i, 1); return; }
+    if (i >= 0) data.cukai[i] = Object.assign({}, data.cukai[i], c.row);
+    else data.cukai.push(Object.assign({ receipt: '', files: [] }, c.row));
+  }
+  const cukaiSend = (r) => ({ id: r.id, date: r.date, item: r.item, category: r.category, kind: r.kind, amount: r.amount, pct: r.pct, account: r.account, note: r.note });
+  // Changes without a receipt wait in a queue like transactions do, so they also work offline.
+  function cukaiChange(c, msg) {
+    if (c.row) c.row = cukaiSend(c.row);
+    applyCukai(c);
+    cukaiMark += 1; cukaiErr = '';
+    if (!cfg.demo) { cukaiQ = cukaiQ.filter((x) => x.id !== c.id).concat(c); save(LS.cukai, cukaiQ); }
+    save(LS.data, data);
+    render();
+    if (msg) toast(msg);
+    sync();
+  }
+  const cukaiFail = (e) => {
+    const m = String(e && e.message || e);
+    if (/Unknown action/.test(m)) return 'Apps Script belum dikemas kini. Tampal Code.gs baru, kemudian deploy New version.';
+    if (/DriveApp|permission|authori[sz]ation/i.test(m)) return 'Google Drive belum diluluskan. Buka Apps Script, run setupCukai sekali dan approve.';
+    if (/fetch|network|load failed/i.test(m)) return 'Internet terputus.';
+    return m;
+  };
+  async function flushCukai(conn) {
+    if (cukaiErr) return; // shown on the Cukai page with a retry button; must not hold up the rest of the sync
+    try {
+      while (cukaiQ.length) {
+        const c = cukaiQ[0];
+        await post(c.row ? { action: c.action, row: c.row } : { action: c.action, id: c.id });
+        if (cfg !== conn) return;
+        cukaiQ = cukaiQ.filter((x) => x !== c);
+        save(LS.cukai, cukaiQ);
+        cukaiMark += 1;
+      }
+    } catch (e) {
+      if (/fetch|network|load failed/i.test(String(e && e.message))) throw e;
+      cukaiErr = cukaiFail(e);
+    }
+  }
+
+  function cukaiView() {
+    const back = '<button class="link-btn" data-act="tab" data-tab="home">Kembali</button>';
+    if (!cukaiReady()) return `${sectionHead('', 'Cukai content', '', back)}
+      <div class="note-box">Bahagian ni perlukan Apps Script yang baru. Tampal <strong>Code.gs</strong> terkini, run <strong>setupCukai</strong> sekali, kemudian deploy New version.</div>`;
+    const thisYear = todayStr().slice(0, 4);
+    const isIncome = (t) => t.type === 'income' && (idx.cat[t.category_id] || {}).group === 'Affiliate';
+    const years = [...new Set([thisYear, ...data.cukai.map((r) => String(r.date).slice(0, 4)), ...(data.transactions || []).filter(isIncome).map((t) => String(t.date).slice(0, 4))])]
+      .filter((y) => /^\d{4}$/.test(y)).sort().slice(-4);
+    const year = years.includes(ui.cukaiYear) ? ui.cukaiYear : thisYear;
+    const inYear = (x) => String(x.date).slice(0, 4) === year;
+    const rows = data.cukai.map((r, i) => ({ r, i })).filter((x) => inYear(x.r)).sort((a, b) => String(b.r.date).localeCompare(String(a.r.date)));
+    const income = {};
+    (data.transactions || []).filter((t) => isIncome(t) && inYear(t)).forEach((t) => { income[t.category_id] = round2((income[t.category_id] || 0) + num(t.amount)); });
+    const incomeSum = round2(Object.values(income).reduce((n, v) => n + v, 0));
+    const deduct = round2(rows.reduce((n, x) => n + cukaiDeduct(x.r), 0));
+    const missing = rows.filter((x) => cukaiMissing(x.r));
+    const modal = rows.filter((x) => x.r.kind === 'Modal');
+    const day = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? dayLabel(d).split(', ')[1] : d);
+    const rowHtml = ({ r, i }) => `<button class="row" data-act="cukai-row" data-i="${i}">
+        <span class="row-main"><span class="t">${esc(r.item)}</span><span class="s">${esc(day(String(r.date)))}, ${pctOf(r.pct)}% content, ${esc(r.category)}</span></span>
+        <span class="row-amt"><span class="money">${fmt(num(r.amount))}</span><small>${r.kind === 'Modal' ? 'barang modal' : num(r.pct) > 0 ? `tolak <span class="money cukai-in">${fmt(cukaiDeduct(r))}</span>` : 'tak dituntut'}</small></span>
+      </button>`;
+    const missHtml = ({ r, i }) => `<button class="row" data-act="cukai-row" data-i="${i}">
+        <span class="row-main"><span class="t">${esc(r.item)}</span><span class="s">${esc(day(String(r.date)))}, ${esc(r.account || r.category)}, <span class="money cukai-in">${fmt(num(r.amount))}</span></span></span>
+        <span class="cukai-add">${icon('camera')}Tambah resit</span>
+      </button>`;
+    // Spending already filed under an affiliate-cost category but not marked yet.
+    const todo = (data.transactions || []).filter((t) => t.type === 'expense' && inYear(t) && /affiliate/i.test((idx.cat[t.category_id] || {}).name || '') && !cukaiOf(t.id))
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    return `${sectionHead('', `Cukai content ${year}`, '', back)}
+      ${years.length > 1 ? `<div class="seg cukai-years">${years.map((y) => `<button data-act="cukai-year" data-y="${y}" class="${y === year ? 'on' : ''}">${y}</button>`).join('')}</div>` : ''}
+      ${cukaiQ.length && cukaiErr ? `<div class="note-box bad-box cukai-gap">${cukaiQ.length} perubahan belum disimpan: ${esc(cukaiErr)}
+        <div class="cukai-acts"><button class="link-btn" data-act="cukai-retry">Cuba lagi</button><button class="link-btn" data-act="cukai-drop">Buang</button></div></div>` : ''}
+      <div class="mini-stats">
+        <div><span>Duit content</span><strong class="pos money">${fmt(incomeSum)}</strong></div>
+        <div><span>Boleh tolak</span><strong class="money">${fmt(deduct)}</strong></div>
+        <div><span>Tiada resit</span><strong class="${missing.length ? 'neg' : ''}">${missing.length}</strong></div>
+      </div>
+      ${missing.length ? `<h3 class="cukai-h">Belum ada resit</h3><div class="list cukai-list">${missing.map(missHtml).join('')}</div>` : ''}
+      ${todo.length ? `<h3 class="cukai-h">Kos affiliate belum ditanda</h3><div class="list">${todo.map(txRow).join('')}</div>` : ''}
+      <h3 class="cukai-h">Belanja content</h3>
+      ${rows.length ? `<div class="list cukai-list">${rows.map(rowHtml).join('')}</div>` : '<div class="empty">Belum ada belanja content tahun ni.</div>'}
+      <p class="hint">Nak tambah: buka mana-mana belanja dan hidupkan "Untuk content", atau tanda masa scan resit.</p>
+      ${incomeSum ? `<h3 class="cukai-h">Duit content masuk</h3><div class="list">${Object.keys(income).sort((a, b) => income[b] - income[a]).map((id) => `<div class="row"><span class="row-ico">${esc((idx.cat[id] || {}).icon || '')}</span><span class="row-main"><span class="t">${esc((idx.cat[id] || {}).name || '?')}</span></span><span class="row-amt pos"><span class="money">${fmt(income[id])}</span></span></div>`).join('')}</div>` : ''}
+      <p class="hint">Ni rekod sahaja, bukan kiraan cukai. ${modal.length ? 'Barang modal tak masuk "Boleh tolak" sebab dituntut sebagai elaun modal. ' : ''}Kiraan penuh ada dalam Sheet Rekod Cukai.</p>`;
+  }
+
+  const cukaiFields = (c) => `<div class="cukai-fields">
+      <label>Guna untuk content<span class="cukai-pct"><input class="input" id="ckPct" inputmode="numeric" maxlength="3" value="${pctOf(c.pct)}"><i>%</i></span></label>
+      <label>Kategori cukai<select class="input" id="ckCat">${CUKAI_CATS.map((n) => `<option ${n === c.category ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+    </div>`;
+
+  // Edit one content expense: what it was, how much of it was for content, and its receipts.
+  function openCukaiSheet(r) {
+    if (!r.id) return openSheet(`${sheetHead(r.item)}<div class="note-box">Baris ni diisi terus dalam Sheet tanpa ID transaksi. Edit dalam tab Belanja Content.</div>`);
+    const st = { kind: r.kind === 'Modal' ? 'Modal' : 'Belanja', files: [] };
+    openSheet(`${sheetHead('Belanja content')}
+      <div class="note-box"><strong class="money">${fmt(num(r.amount))}</strong>, ${esc(/^\d{4}-/.test(r.date) ? dayLabel(r.date) : r.date)}${r.account ? `, ${esc(r.account)}` : ''}<div id="ckOut"></div></div>
+      <div class="field-label"><span>Resit</span></div>
+      <div id="ckFiles"></div>
+      <div class="btn-row two">
+        <label class="btn ghost">${icon('camera')}Ambil gambar<input type="file" id="ckCam" accept="image/*" capture="environment" hidden></label>
+        <label class="btn ghost">${icon('upload')}Pilih fail<input type="file" id="ckPick" accept="image/*,application/pdf,.pdf" multiple hidden></label>
+      </div>
+      <div class="form-grid" style="margin-top:14px">
+        <label>Perkara<input class="input" id="ckItem" maxlength="120" value="${esc(r.item)}"></label>
+      </div>
+      ${cukaiFields(r)}
+      <div class="field-label"><span>Jenis</span></div>
+      <div class="seg" id="ckKind">${[['Belanja', 'Belanja biasa'], ['Modal', 'Barang modal']].map(([v, l]) => `<button data-kind="${v}" class="${st.kind === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <p class="hint">Barang modal: benda tahan lama macam kamera atau komputer.</p>
+      <div class="form-grid" style="margin-top:12px"><label>Nota<textarea class="input" id="ckNote" rows="2" maxlength="500">${esc(r.note)}</textarea></label></div>
+      <div class="btn-row"><button class="btn danger" id="ckDel">Buang</button><button class="btn" id="ckSave">Simpan</button></div>`, (sh) => {
+      const read = () => Object.assign({}, r, { item: $('#ckItem', sh).value.trim(), pct: pctOf($('#ckPct', sh).value), category: $('#ckCat', sh).value, kind: st.kind, note: $('#ckNote', sh).value.trim() });
+      const show = () => {
+        const x = read();
+        $('#ckOut', sh).innerHTML = x.kind === 'Modal' ? 'Dituntut sebagai elaun modal' : x.pct ? `Boleh tolak <strong class="money">${fmt(cukaiDeduct(x))}</strong>` : 'Tak dituntut';
+        const links = (r.files || []).filter((f) => /^https:/.test(f.url)).map((f) => `<a class="row" href="${esc(f.url)}" target="_blank" rel="noopener"><span class="cukai-ico">${icon('receipt')}</span><span class="row-main"><span class="t">${esc(f.text || 'Resit')}</span><span class="s">Buka dalam Drive</span></span></a>`);
+        const fresh = st.files.map((f, i) => `<div class="row"><span class="cukai-ico">${icon('upload')}</span><span class="row-main"><span class="t">${esc(f.name || 'Gambar')}</span><span class="s">Belum disimpan</span></span><button class="icon-btn" data-drop="${i}" aria-label="Buang fail ni">${icon('x')}</button></div>`);
+        const typed = !links.length && r.receipt ? [`<div class="row"><span class="cukai-ico">${icon('receipt')}</span><span class="row-main"><span class="t">${esc(r.receipt)}</span><span class="s">Tiada fail</span></span></div>`] : [];
+        const all = links.concat(typed, fresh);
+        $('#ckFiles', sh).innerHTML = all.length ? `<div class="list">${all.join('')}</div>` : '<div class="empty cukai-none">Belum ada resit.</div>';
+      };
+      const add = (e) => {
+        const list = Array.from(e.target.files || []);
+        e.target.value = '';
+        const ok = list.filter((f) => /^image\//.test(f.type) || f.type === 'application/pdf');
+        if (ok.length < list.length) toast('Resit mesti gambar atau PDF');
+        st.files = st.files.concat(ok).slice(0, 6);
+        show();
+      };
+      show();
+      sh.oninput = show;
+      $('#ckCam', sh).onchange = add;
+      $('#ckPick', sh).onchange = add;
+      $('#ckFiles', sh).onclick = (e) => { const b = e.target.closest('[data-drop]'); if (b) { st.files.splice(+b.dataset.drop, 1); show(); } };
+      $('#ckKind', sh).onclick = (e) => { const b = e.target.closest('[data-kind]'); if (!b) return; st.kind = b.dataset.kind; sh.querySelectorAll('#ckKind button').forEach((x) => x.classList.toggle('on', x === b)); show(); };
+      $('#ckDel', sh).onclick = () => {
+        if (!confirm('Buang dari Cukai? Belanja dalam Transaksi dan resit dalam Drive tak dipadam.')) return;
+        closeSheet();
+        cukaiChange({ action: 'cukai_delete', id: r.id }, 'Dah buang dari Cukai');
+      };
+      $('#ckSave', sh).onclick = () => {
+        const row = read();
+        if (!row.item) return toast('Isi perkara dulu');
+        if (st.files.length) return openReceiptUpload([{ row, files: st.files }]);
+        closeSheet();
+        cukaiChange({ action: 'cukai_save', id: r.id, row }, 'Saved');
+      };
+    });
+  }
+
+  function readBase64(file) {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result).split(',')[1] || '');
+      fr.onerror = () => reject(new Error('Fail tak boleh dibaca'));
+      fr.readAsDataURL(file);
+    });
+  }
+  async function packReceipt(file) {
+    if (file.type !== 'application/pdf') return shrinkImage(file, 2200); // larger than a scan, so small print stays readable
+    if (file.size > 10 * 1024 * 1024) throw new Error('PDF lebih 10 MB');
+    return { mime: 'application/pdf', data: await readBase64(file) };
+  }
+
+  // Sends receipts to Drive one expense at a time. The files stay in memory until saved, so a failure can be retried here.
+  function openReceiptUpload(jobs) {
+    if (cfg.demo) return toast('Simpan resit kena connect ke Sheet dulu');
+    const conn = cfg;
+    openSheet(`${sheetHead('Simpan resit')}<div id="upBody"></div>`, (sh) => {
+      const body = $('#upBody', sh);
+      const run = async () => {
+        body.innerHTML = '<div class="empty">Tengah simpan resit ke Drive...</div>';
+        try {
+          if (!navigator.onLine) throw new Error('Kena online untuk simpan resit.');
+          while (jobs.length) {
+            const { row, files } = jobs[0];
+            const packed = [];
+            for (const f of files) packed.push(await packReceipt(f));
+            const saved = (await post({ action: 'cukai_save', row: cukaiSend(row), files: packed })).row;
+            if (cfg !== conn) return;
+            cukaiQ = cukaiQ.filter((x) => x.id !== row.id); save(LS.cukai, cukaiQ);
+            cukaiMark += 1;
+            applyCukai({ action: 'cukai_save', id: row.id, row: saved });
+            save(LS.data, data);
+            jobs.shift();
+          }
+          if (sh.isConnected) closeSheet();
+          render();
+          toast('Resit disimpan dalam Drive');
+          sync();
+        } catch (e) {
+          if (cfg !== conn) return;
+          if (!sh.isConnected) return toast(`Resit belum disimpan: ${cukaiFail(e)}`);
+          body.innerHTML = `<div class="note-box bad-box">Resit belum disimpan. ${esc(cukaiFail(e))}</div>
+            <p class="hint">Jangan tutup dulu kalau gambar ni takde salinan lain.</p>
+            <div class="btn-row one"><button class="btn" id="upAgain">Cuba lagi</button></div>`;
+          $('#upAgain', sh).onclick = run;
+        }
+      };
+      run();
+    });
+  }
+
   function setupView() {
     return `<section class="setup">
       <h1>Connect ke Sheet kau</h1>
@@ -1087,7 +1335,7 @@
     const root = $('#sheetRoot');
     root.innerHTML = `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-modal="true"><div class="grabber"></div>${html}</div>`;
     const sheet = $('.sheet', root);
-    requestAnimationFrame(() => { $('.scrim', root).classList.add('open'); sheet.classList.add('open'); });
+    requestAnimationFrame(() => { if (!sheet.isConnected) return; $('.scrim', root).classList.add('open'); sheet.classList.add('open'); });
     $('.scrim', root).onclick = () => closeSheet();
     root.querySelectorAll('[data-close-btn]').forEach((b) => { b.onclick = () => closeSheet(); });
     if (onMount) onMount(sheet);
@@ -1115,6 +1363,7 @@
   function openTxSheet(opts) {
     opts = opts || {};
     const editing = opts.tx || null;
+    const ck0 = editing ? cukaiOf(editing.id) : null;
     if (editing && editing.type === 'adjust') return openAdjustInfo(editing);
     const firstDebit = accounts().find((a) => a.group === 'debit');
     const firstCard = accounts().find((a) => a.type === 'card');
@@ -1164,6 +1413,7 @@
         <input class="input" type="date" id="txDate" value="${esc(st.date)}" aria-label="Tarikh">
         <input class="input" type="text" id="txNote" value="${esc(st.note)}" placeholder="Nota (optional)" aria-label="Nota" maxlength="120">
       </div>
+      <div id="ckBox"></div>
       <div class="keypad" id="keypad">
         ${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0'].map((k) => `<button data-k="${k}">${k}</button>`).join('')}
         <button data-k="del" aria-label="Padam">${icon('back')}</button>
@@ -1197,6 +1447,23 @@
         showAmt();
       };
       showAmt();
+      // "Untuk content": also records this expense in the Cukai list.
+      const ck = { on: !!ck0, v: ck0 };
+      const ckBox = $('#ckBox', sh);
+      const ckDraw = () => {
+        if (st.type !== 'expense' || !cukaiReady()) { ckBox.innerHTML = ''; return; }
+        if (ck.on && !ck.v) ck.v = cukaiGuess($('#txNote', sh).value);
+        ckBox.innerHTML = `<label class="cukai-tick"><input type="checkbox" id="ckOn" ${ck.on ? 'checked' : ''}><span>Untuk content (cukai)</span></label>
+          ${ck.on ? cukaiFields(ck.v) : ''}
+          ${ck.on && ck0 ? `<button class="link-btn cukai-more" id="ckMore">${cukaiMissing(ck0) ? 'Tambah resit' : 'Resit dan butiran'}</button>` : ''}`;
+        const more = $('#ckMore', sh);
+        if (more) more.onclick = () => openCukaiSheet(cukaiOf(editing.id) || ck0);
+      };
+      ckBox.onchange = (e) => {
+        if (e.target.id === 'ckOn') { ck.on = e.target.checked; ckDraw(); return; }
+        ck.v = Object.assign({}, ck.v, { pct: pctOf($('#ckPct', sh).value), category: $('#ckCat', sh).value });
+      };
+      ckDraw();
       $('#keypad', sh).onclick = (e) => { const b = e.target.closest('[data-k]'); if (b) press(b.dataset.k); };
       const box = $('.pay-box', sh);
       if (box) box.onclick = (e) => {
@@ -1222,6 +1489,7 @@
         if (kind !== prevKind) st.category_id = '';
         sh.querySelectorAll('.seg button').forEach((x) => x.classList.toggle('on', x === b));
         $('#txBody', sh).innerHTML = body();
+        ckDraw();
       };
       $('#txBody', sh).onclick = (e) => {
         const b = e.target.closest('[data-pick]'); if (!b) return;
@@ -1244,15 +1512,25 @@
           category_id: st.type === 'transfer' ? '' : st.category_id,
           commitment_id: st.commitment_id || '', for_month: st.commitment_id ? (st.for_month || '') : '', note: st.note, source: editing ? (editing.source || 'manual') : 'manual'
         };
+        const content = st.type === 'expense' && cukaiReady() && ck.on;
+        const pct = content ? pctOf($('#ckPct', sh).value) : 0, ckCat = content ? $('#ckCat', sh).value : '';
+        if (ck0 && !content && !confirm('Buang belanja ni dari Cukai? Resit dalam Drive tak dipadam.')) return;
         ui.lastAccount = st.account_id;
         closeSheet();
         commit([{ op: 'upsert', tab: 'Transactions', row }], editing ? 'Saved' : `${TX_LABEL[st.type]} ${fmt(amt)} saved`);
+        if (content) {
+          const next = ck0 ? Object.assign({}, cukaiOf(row.id) || ck0, { pct, category: ckCat }) : cukaiFromTx(row, { pct, category: ckCat });
+          if (ck0 && (!same2(ck0.amount, amt) || ck0.date !== st.date)) Object.assign(next, { amount: amt, date: st.date });
+          if (ck0 && editing.account_id !== st.account_id) next.account = idx.acc[st.account_id].name;
+          if (!ck0 || ['pct', 'category', 'amount', 'date', 'account'].some((k) => next[k] !== ck0[k])) cukaiChange({ action: 'cukai_save', id: row.id, row: next }, ck0 ? 'Saved' : 'Saved. Tambah resit dalam Cukai');
+        } else if (ck0) cukaiChange({ action: 'cukai_delete', id: row.id }, 'Saved, dah buang dari Cukai');
       };
       const del = $('#txDel', sh);
       if (del) del.onclick = () => {
-        if (!confirm('Confirm nak padam transaksi ni?')) return;
+        if (!confirm(ck0 ? 'Padam transaksi ni sekali dengan rekod Cukai? Resit dalam Drive tak dipadam.' : 'Confirm nak padam transaksi ni?')) return;
         closeSheet();
         commit([{ op: 'delete', tab: 'Transactions', row: { id: editing.id } }], 'Dah padam');
+        if (ck0) cukaiChange({ action: 'cukai_delete', id: editing.id });
       };
     });
   }
@@ -1573,13 +1851,13 @@
     else readStatement(sh, files[0]);
   }
 
-  // Shrinks a photo to at most 1600px on the long side, as JPEG base64, so the upload stays small.
-  function shrinkImage(file) {
+  // Shrinks a photo to at most `max` px (1600 by default) on the long side, as JPEG base64, so the upload stays small.
+  function shrinkImage(file, max) {
     return new Promise((resolve, reject) => {
       const img = new Image();
       const url = URL.createObjectURL(file);
       img.onload = () => {
-        const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        const k = Math.min(1, (max || 1600) / Math.max(img.naturalWidth, img.naturalHeight));
         const c = document.createElement('canvas');
         c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
         const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
@@ -1639,7 +1917,7 @@
     if (!rows.length) return fail('Takde transaksi yang boleh dibaca dalam gambar ni.');
     const accId = idx.acc[out.account_id] ? out.account_id : '';
     const dates = rows.map((r) => r.date).sort();
-    const st = { bank: 'ai', bankName: out.source_name || 'Gambar', account_id: accId, guessed: !!accId, kind: out.kind, rows,
+    const st = { bank: 'ai', bankName: out.source_name || 'Gambar', account_id: accId, guessed: !!accId, kind: out.kind, rows, files,
       checks: [], ok: true, date: dates[dates.length - 1], period: dates[dates.length - 1].slice(0, 7) };
     const pick = (id) => { st.account_id = id; renderImport(sh, st, window.KKImport.classify(st, data)); };
     if (accId) pick(accId);
@@ -1729,7 +2007,19 @@
         <strong>${esc(st.bankName)}</strong>, ${st.rows.length} transaksi
         <select class="input" id="impAcc" style="margin-top:8px" aria-label="Akaun">${accounts().map((a) => `<option value="${esc(a.id)}" ${a.id === st.account_id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
       </div>` : '';
-    body.innerHTML = st.bank === 'ai' ? `${aiHead}
+    // A photographed receipt can be kept for tax. With several receipts at once we can't tell which photo belongs to which expense.
+    const receipt = st.bank === 'ai' && st.kind === 'receipt' && cukaiReady() && items.some((it) => it.row.dir === 'out');
+    const canKeep = receipt && (st.files.length === 1 || items.length === 1);
+    if (canKeep && !st.ck) {
+      const had = items[0].dup && cukaiOf(items[0].dup.id);
+      st.ck = Object.assign({ on: false }, had ? { pct: num(had.pct), category: had.category } : cukaiGuess(items[0].note));
+    }
+    const ckHtml = () => (st.ck.on ? `${cukaiFields(st.ck)}<p class="hint">Gambar resit disimpan dalam Drive kau.</p>` : '');
+    const ckHead = canKeep ? `<label class="cukai-tick"><input type="checkbox" id="ckOn" ${st.ck.on ? 'checked' : ''}><span>Untuk content (simpan resit untuk cukai)</span></label><div id="ckBox">${ckHtml()}</div>`
+      : receipt ? '<p class="hint">Nak simpan resit untuk cukai: scan satu resit setiap kali.</p>' : '';
+    // Which expenses the photo belongs to: rows being imported now, or the matching one already in the app.
+    const keepFor = () => (canKeep && st.ck.on ? items.filter((it) => it.row.dir === 'out' && (it.include ? it.sel.startsWith('cat:') : it.dup && it.dup.type === 'expense')) : []);
+    body.innerHTML = st.bank === 'ai' ? `${aiHead}${ckHead}
       ${res.already ? '<div class="note-box warn-box" style="margin-top:10px">Gambar ni pernah import. Baris yang sepadan tak ditanda.</div>' : ''}
       ${groupHtml}
       <div class="imp-foot"><button class="btn" id="impGo"></button></div>` : `
@@ -1743,7 +2033,7 @@
       <div class="imp-foot">${st.ok ? '<button class="btn" id="impGo"></button>' : '<button class="btn ghost" id="impAgain">Try file lain</button>'}</div>`;
 
     const count = () => items.filter((it) => it.include && it.sel !== 'skip').reduce((n, it) => n + (it.sel === 'tng' ? 2 : 1), 0);
-    const refresh = () => { const b = $('#impGo', sh); if (b) { const n = count(); b.textContent = n ? `Import ${n} transaksi` : 'Takde nak import'; b.disabled = !n; } };
+    const refresh = () => { const b = $('#impGo', sh); if (b) { const n = count(), k = keepFor().length; b.textContent = n ? `Import ${n} transaksi${k ? ' + resit' : ''}` : k ? 'Simpan resit untuk cukai' : 'Takde nak import'; b.disabled = !n && !k; } };
     refresh();
     const again = $('#impAgain', sh);
     if (again) again.onclick = openImportSheet;
@@ -1751,6 +2041,9 @@
     if (accSel) accSel.onchange = () => { st.account_id = accSel.value; renderImport(sh, st, window.KKImport.classify(st, data)); };
     body.addEventListener('change', (e) => {
       const t = e.target;
+      if (t.id === 'ckOn') { st.ck.on = t.checked; $('#ckBox', sh).innerHTML = ckHtml(); }
+      if (t.id === 'ckPct') st.ck.pct = pctOf(t.value);
+      if (t.id === 'ckCat') st.ck.category = t.value;
       if (t.dataset.inc != null) { const it = items[+t.dataset.inc]; it.include = t.checked; t.closest('.imp-row').classList.toggle('off', !t.checked); }
       if (t.dataset.date != null) {
         const it = items[+t.dataset.date];
@@ -1782,19 +2075,27 @@
         const rows = KK.toTx(st, Object.assign({}, it, { note: String(it.note || '').trim(), commitment_id: it.sel === it.origSel ? it.commitment_id : '' }), res.source);
         rows.forEach((row) => ops.push({ op: 'upsert', tab: 'Transactions', row }));
       });
-      if (!ops.length) return;
+      const ckPct = $('#ckPct', sh);
+      if (ckPct) st.ck.pct = pctOf(ckPct.value);
+      const keep = keepFor();
+      if (!ops.length && !keep.length) return;
       closeSheet();
-      ui.tab = 'tx';
-      ui.month = st.period;
-      ui.search = '';
-      commit(ops, `${ops.length} transaksi masuk dari ${acc.name}`);
+      if (ops.length) {
+        ui.tab = 'tx';
+        ui.month = st.period;
+        ui.search = '';
+        commit(ops, `${ops.length} transaksi masuk dari ${acc.name}`);
+      }
+      const jobs = keep.map((it) => (data.transactions || []).find((t) => t.id === (it.include ? it.id : it.dup.id))).filter(Boolean)
+        .map((t) => ({ row: Object.assign({}, cukaiOf(t.id) || cukaiFromTx(t), { pct: st.ck.pct, category: st.ck.category }), files: st.files }));
+      if (jobs.length) openReceiptUpload(jobs);
     };
   }
 
   function openSettings() {
     const demo = cfg && cfg.demo;
     openSheet(`${sheetHead('Settings')}
-      <div class="note-box">${demo ? 'Mode demo. Data contoh disimpan dalam browser ni je.' : `Connected ke Apps Script.<br>${queue.length ? `<strong>${queue.length}</strong> perubahan tunggu sync.` : 'Semua perubahan dah sync.'}${syncError ? `<br>Ralat terakhir: ${esc(syncError)}` : ''}`}</div>
+      <div class="note-box">${demo ? 'Mode demo. Data contoh disimpan dalam browser ni je.' : `Connected ke Apps Script.<br>${waiting() ? `<strong>${waiting()}</strong> perubahan tunggu sync.` : 'Semua perubahan dah sync.'}${syncError ? `<br>Ralat terakhir: ${esc(syncError)}` : ''}`}</div>
       <div class="form-grid" style="margin-top:14px">
         ${demo ? '' : '<button class="btn" id="sSync">Sync sekarang</button>'}
         ${demo ? '' : '<button class="btn ghost" id="sImport">Import resit / statement</button>'}
@@ -1819,9 +2120,9 @@
       };
       $('#sCsv', sh).onclick = exportCsv;
       $('#sDisc', sh).onclick = () => {
-        if (!demo && queue.length && !confirm(`${queue.length} perubahan belum sync akan hilang. Teruskan jugak?`)) return;
-        localStorage.removeItem(LS.cfg); localStorage.removeItem(LS.data); localStorage.removeItem(LS.queue);
-        cfg = null; data = null; queue = []; closeSheet(); render();
+        if (!demo && waiting() && !confirm(`${waiting()} perubahan belum sync akan hilang. Teruskan jugak?`)) return;
+        localStorage.removeItem(LS.cfg); localStorage.removeItem(LS.data); localStorage.removeItem(LS.queue); localStorage.removeItem(LS.cukai);
+        cfg = null; data = null; queue = []; cukaiQ = []; cukaiErr = ''; closeSheet(); render();
       };
     });
   }
@@ -1875,6 +2176,10 @@
     else if (act === 'cat-budget') openCatBudgetSheet(a.dataset.id);
     else if (act === 'income-src') openIncomeSrcSheet(a.dataset.id);
     else if (act === 'import') openImportSheet();
+    else if (act === 'cukai-year') { ui.cukaiYear = a.dataset.y; render(); }
+    else if (act === 'cukai-row') { const r = (data.cukai || [])[+a.dataset.i]; if (r) openCukaiSheet(r); }
+    else if (act === 'cukai-retry') { cukaiErr = ''; sync(); }
+    else if (act === 'cukai-drop') { if (confirm('Buang perubahan yang belum disimpan?')) { cukaiQ = []; save(LS.cukai, cukaiQ); cukaiErr = ''; render(); sync(); } }
   });
   document.addEventListener('input', (e) => {
     if (e.target.id === 'txSearch') {
@@ -1984,14 +2289,19 @@
       if (last >= 20) add(d(mm, 20), 'transfer', 300, 'acc_bank', '', 'Simpan ASB', { to_account_id: 'acc_asb' });
       if (last >= 21) add(d(mm, 21), 'expense', 54, 'acc_ew', 'cat_makan', 'Makan malam keluarga');
     });
-    return { accounts: accs, categories: cats, commitments: coms, transactions: tx, settings: { opening_date: '' } };
+    const net = tx.filter((t) => t.commitment_id === 'com_net').pop();
+    const cukai = [
+      { id: net.id, date: net.date, item: 'Internet rumah', category: 'Internet', kind: 'Belanja', amount: 99, pct: 40, account: 'Bank Utama', receipt: 'Bil', files: [], note: '' },
+      { id: 'demo_ck2', date: d(pm, 8), item: 'Lampu video', category: 'Peralatan', kind: 'Belanja', amount: 75, pct: 100, account: 'Kad Kredit', receipt: '', files: [], note: '' }
+    ];
+    return { accounts: accs, categories: cats, commitments: coms, transactions: tx, settings: { opening_date: '' }, cukai };
   }
 
   /* ---------- boot ---------- */
   if (data) reindex();
   const fromLink = readSetupLink();
   if (fromLink && !(cfg && !cfg.demo && cfg.url === fromLink.url && cfg.token === fromLink.token && data)) {
-    if (cfg && !cfg.demo && queue.length) { render(); sync(); toast(`${queue.length} perubahan belum sync. Sync dulu baru guna link setup.`); }
+    if (cfg && !cfg.demo && waiting()) { render(); sync(); toast(`${waiting()} perubahan belum sync. Sync dulu baru guna link setup.`); }
     else {
       cfg = null; data = null; render();
       const msg = $('#cfgMsg');

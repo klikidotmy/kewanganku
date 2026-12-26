@@ -57,6 +57,8 @@ function doPost(e) {
     if (body.action === 'bootstrap') return json_({ ok: true, data: bootstrap_() });
     if (body.action === 'scan') return json_({ ok: true, scan: scan_(body) });
     if (body.action === 'setkey') return json_({ ok: true, saved: setKey_(body.key) });
+    if (body.action === 'cukai_save') return json_({ ok: true, row: cukaiSave_(body) });
+    if (body.action === 'cukai_delete') return json_({ ok: true, deleted: cukaiDelete_(body.id) });
     if (body.action === 'ops') {
       const lock = LockService.getScriptLock();
       lock.waitLock(20000);
@@ -81,6 +83,7 @@ function bootstrap_() {
     commitments: readTab_('Commitments'),
     transactions: readTab_('Transactions'),
     settings: readTab_('Settings').reduce(function (o, r) { o[r.key] = r.value; return o; }, {}),
+    cukai: cukaiList_(),
     serverTime: new Date().toISOString()
   };
 }
@@ -426,3 +429,197 @@ function setKey_(key) {
   return true;
 }
 
+/* ===================== Cukai: content expenses and their receipts =====================
+ * Uses the "Belanja Content" tab: Tarikh, Perkara, Kategori, Jenis, Jumlah, % Guna Bisnes, Anggaran Boleh Tolak (formula),
+ * Akaun Bayar, Resit / Link, ID Transaksi, Nota. A row is matched to a transaction by ID Transaksi.
+ * Receipts go to Drive: Cukai/<year>/Resit Belanja Content, never shared, and are linked from the Resit cell.
+ * Run setupCukai() once so Google asks for the Drive permission, then deploy a new version. */
+const CUKAI_TAB = 'Belanja Content';
+const CUKAI_CATS = ['Internet', 'Penggambaran', 'Suntingan', 'Langganan / software', 'Peralatan', 'Produk untuk review', 'Lain-lain'];
+const CUKAI_MIME = { 'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf' };
+const CUKAI_MAX_BYTES = 10 * 1024 * 1024;
+
+function setupCukai() {
+  const f = cukaiRoot_();
+  Logger.log('Folder resit: ' + f.getName() + ' ' + f.getUrl());
+}
+
+function cukaiList_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(CUKAI_TAB);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const n = sh.getLastRow() - 1;
+  const vals = sh.getRange(2, 1, n, 11).getValues();
+  const rich = sh.getRange(2, 9, n, 1).getRichTextValues();
+  const out = [];
+  vals.forEach(function (v, i) { if (!cukaiEmpty_(v)) out.push(cukaiRow_(v, rich[i][0], i + 2)); });
+  return out;
+}
+
+/** Column G holds a formula on every row, so an unused row is one with no date, item, amount or transaction ID. */
+function cukaiEmpty_(v) { return [0, 1, 4, 9].every(function (c) { return v[c] === '' || v[c] === null; }); }
+
+function cukaiRow_(v, rich, row) {
+  const d = v[0];
+  return {
+    id: String(v[9] || ''), sheet_row: row,
+    date: Object.prototype.toString.call(d) === '[object Date]' ? Utilities.formatDate(d, cukaiTz_(), 'yyyy-MM-dd') : String(d || ''),
+    item: String(v[1] || ''), category: String(v[2] || ''), kind: v[3] === 'Modal' ? 'Modal' : 'Belanja',
+    amount: Number(v[4]) || 0, pct: Math.round((Number(v[5]) || 0) * 100), account: String(v[7] || ''),
+    receipt: String(v[8] || ''), files: cukaiLinks_(rich), note: String(v[10] || '')
+  };
+}
+
+function cukaiLinks_(rich) {
+  if (!rich) return [];
+  return rich.getRuns().filter(function (r) { return r.getLinkUrl(); }).map(function (r) { return { text: r.getText().trim(), url: r.getLinkUrl() }; });
+}
+
+function cukaiTz_() { return SpreadsheetApp.getActive().getSpreadsheetTimeZone(); }
+
+/** Text from the app must stay text: a leading = or + would turn the cell into a formula. */
+function cukaiText_(v, max) {
+  const t = String(v == null ? '' : v).trim().slice(0, max);
+  return /^[=+]/.test(t) ? "'" + t : t;
+}
+
+/** body = { row: { id, date, item, category, kind, amount, pct, account, note }, files: [{ mime, data }] } */
+function cukaiSave_(body) {
+  const r = body.row || {};
+  const id = String(r.id || '');
+  if (!/^[\w.\-]{3,80}$/.test(id)) throw new Error('ID transaksi tak sah');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(r.date))) throw new Error('Tarikh tak sah');
+  const amount = Number(r.amount), pct = Number(r.pct);
+  if (!(amount > 0)) throw new Error('Jumlah tak sah');
+  if (!(pct >= 0 && pct <= 100)) throw new Error('Peratus mesti 0 sampai 100');
+  const item = cukaiText_(r.item, 120);
+  if (!item) throw new Error('Isi perkara dulu');
+  const category = CUKAI_CATS.indexOf(r.category) >= 0 ? r.category : 'Lain-lain';
+  const blobs = (body.files || []).slice(0, 6).map(function (f) {
+    if (!f || !CUKAI_MIME[f.mime] || !f.data) throw new Error('Resit mesti gambar atau PDF');
+    const bytes = Utilities.base64Decode(f.data);
+    if (bytes.length > CUKAI_MAX_BYTES) throw new Error('Fail resit lebih 10 MB');
+    return { mime: f.mime, bytes: bytes };
+  });
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = sheet_(CUKAI_TAB);
+    // Receipts first: if Drive refuses, the sheet stays as it was.
+    const urls = blobs.length ? cukaiStore_(blobs, String(r.date), String(r.item)) : [];
+    let row = cukaiFind_(sh, id);
+    if (row < 0) row = cukaiFree_(sh);
+    const day = Utilities.parseDate(String(r.date), cukaiTz_(), 'yyyy-MM-dd');
+    sh.getRange(row, 1, 1, 6).setValues([[day, item, category, r.kind === 'Modal' ? 'Modal' : 'Belanja', amount, pct / 100]]);
+    const g = sh.getRange(row, 7);
+    if (!g.getFormula()) g.setFormula('=IF(OR($E' + row + '="",$F' + row + '=""),"",IF($D' + row + '="Modal","Elaun modal",ROUND($E' + row + '*$F' + row + ',2)))');
+    sh.getRange(row, 8).setValue(cukaiText_(r.account, 60));
+    sh.getRange(row, 10).setValue(id);
+    let note = cukaiText_(r.note, 500);
+    if (urls.length) {
+      cukaiLink_(sh.getRange(row, 9), urls);
+      note = note.replace(/\s*Resit belum ada\.?/i, '').trim();
+    }
+    sh.getRange(row, 11).setValue(note);
+    SpreadsheetApp.flush();
+    const back = sh.getRange(row, 1, 1, 11).getValues()[0];
+    return cukaiRow_(back, sh.getRange(row, 9).getRichTextValue(), row);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Empties the row (the formula in G stays). Receipts already in Drive are never deleted. */
+function cukaiDelete_(id) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = sheet_(CUKAI_TAB);
+    const row = cukaiFind_(sh, String(id || ''));
+    if (row < 0) return false;
+    sh.getRange(row, 1, 1, 6).clearContent();
+    sh.getRange(row, 8, 1, 4).clearContent();
+    return true;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function cukaiFind_(sh, id) {
+  const last = sh.getLastRow();
+  if (!id || last < 2) return -1;
+  const ids = sh.getRange(2, 10, last - 1, 1).getValues();
+  for (let i = 0; i < ids.length; i++) if (String(ids[i][0]) === id) return i + 2;
+  return -1;
+}
+
+function cukaiFree_(sh) {
+  const last = Math.max(sh.getLastRow(), 1);
+  const vals = last > 1 ? sh.getRange(2, 1, last - 1, 11).getValues() : [];
+  for (let i = 0; i < vals.length; i++) if (cukaiEmpty_(vals[i])) return i + 2;
+  if (last >= sh.getMaxRows()) sh.insertRowAfter(last);
+  return last + 1;
+}
+
+/** Adds the new files to the Resit cell and keeps the text and links already there. */
+function cukaiLink_(cell, urls) {
+  const base = cell.getDisplayValue();
+  const rich = cell.getRichTextValue();
+  const spans = [];
+  if (rich && rich.getText() === base) {
+    let at = 0;
+    rich.getRuns().forEach(function (r) {
+      const len = r.getText().length;
+      if (r.getLinkUrl()) spans.push([at, at + len, r.getLinkUrl()]);
+      at += len;
+    });
+  }
+  const have = spans.map(function (s) { return s[2]; });
+  let text = base, n = spans.length;
+  urls.filter(function (u) { return have.indexOf(u) < 0; }).forEach(function (u) {
+    if (text) text += ' / ';
+    const from = text.length;
+    n += 1;
+    text += n > 1 ? 'Resit ' + n : 'Resit';
+    spans.push([from, text.length, u]);
+  });
+  const b = SpreadsheetApp.newRichTextValue().setText(text);
+  spans.forEach(function (s) { b.setLinkUrl(s[0], s[1], s[2]); });
+  cell.setRichTextValue(b.build());
+}
+
+function cukaiStore_(blobs, date, item) {
+  const folder = cukaiSub_(cukaiSub_(cukaiRoot_(), date.slice(0, 4)), 'Resit Belanja Content');
+  const base = date + ' ' + (item.replace(/[\\\/:*?"<>|#%]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Resit');
+  return blobs.map(function (b) {
+    const ext = '.' + CUKAI_MIME[b.mime];
+    // Same name and size means a retry after a dropped connection: reuse that file. Another receipt gets (2), (3)...
+    for (let i = 1; i < 50; i++) {
+      const name = base + (i > 1 ? ' (' + i + ')' : '') + ext;
+      const old = cukaiNamed_(folder.getFilesByName(name));
+      if (!old) return cukaiUrl_(folder.createFile(Utilities.newBlob(b.bytes, b.mime, name)));
+      if (old.getSize() === b.bytes.length) return cukaiUrl_(old);
+    }
+    throw new Error('Terlalu banyak resit dengan nama sama');
+  });
+}
+
+function cukaiUrl_(file) { return 'https://drive.google.com/file/d/' + file.getId() + '/view'; }
+
+function cukaiNamed_(it) {
+  while (it.hasNext()) { const f = it.next(); if (!f.isTrashed()) return f; }
+  return null;
+}
+
+function cukaiSub_(parent, name) { return cukaiNamed_(parent.getFoldersByName(name)) || parent.createFolder(name); }
+
+function cukaiRoot_() {
+  const p = PropertiesService.getScriptProperties();
+  const id = p.getProperty('CUKAI_FOLDER');
+  if (id) {
+    try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) { /* removed: look it up again */ }
+  }
+  const f = cukaiSub_(DriveApp.getRootFolder(), 'Cukai');
+  p.setProperty('CUKAI_FOLDER', f.getId());
+  return f;
+}

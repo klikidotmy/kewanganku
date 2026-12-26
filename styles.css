@@ -11,7 +11,7 @@
   --line-2: #EEF1F6;
   --text: #0B1530;
   --text-2: #475268;
-  --muted: #8892A6;
+  --muted: #626B7F;
   --brand: #1565FF;
   --brand-ink: #0F4FD6;
   --brand-soft: #E8F0FF;
@@ -19,9 +19,9 @@
   --bar-soft: #C9DAFF;
   --navy: #0A1A47;
   --navy-2: #0A2E8A;
-  --good: #0E9F57;
+  --good: #087A48;
   --good-bg: #E6F6EE;
-  --bad: #E0393E;
+  --bad: #CC262C;
   --bad-bg: #FDECEC;
   --warn: #B26A00;
   --warn-bg: #FFF3DD;
@@ -407,7 +407,7 @@ body.private .money { filter: blur(7px); transition: filter .2s; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 /* ---------- v2.5 card refresh: borderless surfaces, soft depth, account colour as a glow ---------- */
-#app[data-tab="accounts"] .month-pick { display: none; }
+#app:is([data-tab="accounts"], [data-tab="cukai"]) .month-pick { display: none; }
 .card, .list, .goal, .tl-items, .spark-card:not(.feature), .mini-stats > div, .acc {
   background: var(--card-bg); border: 1px solid var(--card-edge); box-shadow: var(--card-hi), var(--shadow); color: var(--text);
 }
@@ -716,3 +716,31 @@ body.private .money { filter: blur(7px); transition: filter .2s; }
   .topbar h1 { font-size: 16px; }
   .topbar-actions { gap: 1px; }
 }
+
+/* ---------- Cukai: content expenses and receipts ---------- */
+.cukai-years { margin-bottom: 12px; }
+.cukai-gap { margin-bottom: 12px; }
+.cukai-acts { display: flex; gap: 18px; margin-top: 8px; }
+.cukai-acts .link-btn { min-height: 32px; }
+.cukai-h { font-size: 15px; font-weight: 800; margin: 20px 2px 8px; }
+.cukai-in { display: inline !important; }
+.cukai-add { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--bar); }
+.cukai-add svg, .cukai-ico svg { width: 18px; height: 18px; }
+.cukai-ico { flex: none; color: var(--muted); }
+#ckFiles a.row { color: inherit; text-decoration: none; }
+#ckFiles .row { padding: 10px 14px; }
+#ckFiles .row + .row::before { left: 14px; }
+.cukai-list .row + .row::before { left: 16px; }
+#ckFiles .icon-btn svg { width: 18px; height: 18px; }
+.cukai-none { padding: 12px; }
+.btn-row.two { grid-template-columns: 1fr 1fr; margin-top: 8px; }
+.btn-row.two .btn { padding: 11px 8px; font-size: 14px; cursor: pointer; }
+.btn-row.two svg { width: 18px; height: 18px; }
+.cukai-tick { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.cukai-tick input { width: 20px; height: 20px; accent-color: var(--bar); flex: none; }
+.cukai-fields { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; margin-top: 4px; }
+.cukai-fields label { display: grid; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.cukai-pct { position: relative; display: block; }
+.cukai-pct .input { padding-right: 32px; }
+.cukai-pct i { position: absolute; right: 13px; top: 50%; transform: translateY(-50%); font-style: normal; color: var(--muted); }
+.cukai-more { display: inline-block; min-height: 36px; margin-top: 4px; }

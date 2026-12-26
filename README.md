@@ -15,6 +15,7 @@ PWA kewangan peribadi. Data disimpan dalam Google Sheet sendiri melalui Apps Scr
 - Mod privasi untuk kaburkan angka
 - Import penyata PDF (Maybank simpanan, UOB kad kredit): dibaca dalam pelayar dengan pdf.js (`vendor/pdfjs`), jumlah disemak dengan penyata, kategori dicadangkan dari peraturan (`importer.js`) dan rekod lepas. Baris yang dah ada (jumlah sama, tarikh ±2 hari) tak ditanda. Tiada data dihantar ke pihak luar.
 - Scan gambar: snap resit atau screenshot statement / app bank, AI (Gemini) baca dan cadangkan akaun + kategori. Gambar dikecilkan dalam telefon, dihantar ke Apps Script kau sendiri, dan Apps Script panggil Gemini. Kunci Gemini disimpan dalam Script Properties sahaja.
+- Cukai content (Ringkasan > Cukai content): tanda belanja sebagai "Untuk content" dengan peratus guna, simpan resit (gambar atau PDF) ke Google Drive sendiri, dan satu paparan setahun: duit content masuk, belanja boleh tolak, resit yang belum ada. Masa scan resit, tanda "Untuk content" dan gambar terus disimpan. Ni rekod sahaja, app tak kira cukai.
 
 ## Setup backend (sekali sahaja)
 
@@ -27,6 +28,8 @@ PWA kewangan peribadi. Data disimpan dalam Google Sheet sendiri melalui Apps Scr
 Untuk scan gambar: dapatkan kunci API di aistudio.google.com/apikey dan tampal dalam app (Settings > Kunci AI, atau bila diminta masa import). Apps Script semak kunci tu dengan Google dan simpan dalam Script Properties sebagai `GEMINI_API_KEY`. Pilihan: `GEMINI_MODEL` (dicuba dulu; kalau sesak atau ditutup, Apps Script cuba model Flash lain).
 
 Kemas kini kod Apps Script nanti: Deploy > Manage deployments > edit > Version: New version. Jangan buat New deployment, sebab URL akan bertukar.
+
+Untuk simpan resit cukai: selepas tampal `Code.gs` terkini, run fungsi `setupCukai` sekali dan luluskan kebenaran Google Drive **sebelum** deploy New version. Resit masuk folder `Cukai/<tahun>/Resit Belanja Content` dalam Drive kau dan tak dikongsi dengan sesiapa. App tak pernah padam fail dalam Drive.
 
 Kalau token bocor, jalankan `rotateToken()` dan masukkan token baru dalam app.
 
@@ -55,4 +58,5 @@ Token bot tak pernah masuk repo ni atau app.
 | Categories | id, name, kind, group, icon, budget, order, archived |
 | Commitments | id, name, amount, due_day, category_id, account_id, start_month, end_month, active, note, kind, to_account_id, partial, auto (TRUE = app rekod sendiri bila sampai hari bulan) |
 | Settings | opening_date: transaksi sebelum tarikh ni disimpan sebagai sejarah dan tak ubah baki akaun |
-| Sampel Percuma, Belanja Content | Rekod cukai, diisi terus dalam Sheet. App tak baca atau tulis tab ni |
+| Belanja Content | Tarikh, Perkara, Kategori, Jenis (Belanja / Modal), Jumlah, % Guna Bisnes, Anggaran Boleh Tolak (formula), Akaun Bayar, Resit / Link, ID Transaksi, Nota. Dibaca dan ditulis oleh bahagian Cukai; dipadankan melalui ID Transaksi |
+| Sampel Percuma | Rekod cukai, diisi terus dalam Sheet. App tak baca atau tulis tab ni |
