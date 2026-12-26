@@ -368,9 +368,7 @@
   }
 
   /* ---------- views ---------- */
-  const GROUP_COLORS = { Fixed: '#4D8BFF', Household: '#45C987', Telco: '#A78BFA', Transport: '#F2B14C', Family: '#F2696D', Lifestyle: '#2EC4D6', Savings: '#9AA4B8', 'One Time': '#F08A50' };
-  const INCOME_COLORS = ['#4D8BFF', '#45C987', '#A78BFA', '#F2B14C', '#2EC4D6', '#F08A50', '#9AA4B8'];
-  const TITLES = { home: 'Ringkasan', plan: 'Budget', tx: 'Transaksi', accounts: 'Akaun', trend: 'Trend', cukai: 'Cukai' };
+  const TITLES = { home: 'Ringkasan', plan: 'Budget', tx: 'Transaksi', accounts: 'Akaun', trend: 'Overview', cukai: 'Cukai' };
   const isCurMonth = (m) => m === todayStr().slice(0, 7);
   /* A month counts as having data only when transactions span most of it; partial months are not used for comparisons. */
   function monthHasData(m) {
@@ -389,16 +387,6 @@
   function savingsOf(m) {
     return monthTx(m).filter((t) => t.type === 'transfer' && (idx.acc[t.to_account_id] || {}).group === 'invest').reduce((n, t) => n + num(t.amount), 0);
   }
-  function monthSeries(end, n) {
-    const out = [];
-    for (let i = n - 1; i >= 0; i--) {
-      const m = shiftMonth(end, -i);
-      const s = monthStats(m);
-      Object.assign(s, { m, has: monthHasData(m), net: s.income - s.expense, saving: savingsOf(m) });
-      out.push(s);
-    }
-    return out;
-  }
   function deltaPill(cur, prev, upIsGood, onHero) {
     if (!prev || Math.abs(prev) < 0.01) return '';
     const pct = ((cur - prev) / Math.abs(prev)) * 100;
@@ -414,56 +402,6 @@
     const state = budget && spent > budget ? 'over' : budget && spent > budget * frac * 1.05 ? 'ahead' : '';
     return `<div class="pace ${state}" role="img" aria-label="Belanja ${Math.round(pct)}% budget, sepatutnya ${Math.round(mark)}% setakat hari ni"><i style="width:${pct}%"></i><u style="left:${mark}%"></u></div>`;
   }
-  function sparkline(vals, color) {
-    const pts = vals.map((v, i) => ({ v, i })).filter((p) => p.v !== null);
-    if (pts.length < 2) return `<svg viewBox="0 0 200 46"></svg>`;
-    const min = Math.min(...pts.map((p) => p.v)), max = Math.max(...pts.map((p) => p.v));
-    const span = max - min || 1;
-    const first = pts[0].i, run = pts[pts.length - 1].i - first || 1;
-    const xy = pts.map((p) => [((p.i - first) / run) * 200, 40 - ((p.v - min) / span) * 30]);
-    const line = xy.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('');
-    const area = `${line}L${xy[xy.length - 1][0].toFixed(1)} 46L${xy[0][0].toFixed(1)} 46Z`;
-    const last = xy[xy.length - 1];
-    return `<svg viewBox="0 0 200 46" preserveAspectRatio="none"><path d="${area}" fill="${color}" opacity=".16"/><path d="${line}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/><circle cx="${last[0]}" cy="${last[1]}" r="3.5" fill="${color}"/></svg>`;
-  }
-  /* cols: [{ label, cur, has, groups: [[{v,color}], ...] }] grouped (side by side) and stacked (within a group) */
-  function barChart(cols, opts) {
-    opts = opts || {};
-    const W = 340, H = opts.height || 190, top = 16, bottom = 22, left = 34;
-    const totals = cols.flatMap((c) => c.groups.map((g) => g.reduce((n, s) => n + Math.max(0, s.v), 0)));
-    const max = Math.max(1, ...totals) * 1.12;
-    const plotH = H - top - bottom, colW = (W - left) / cols.length;
-    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label || 'Carta')}">`;
-    [0, 0.5, 1].forEach((f) => {
-      const y = top + plotH * (1 - f);
-      s += `<line x1="${left}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-dasharray="${f ? '3 4' : ''}"/>`;
-      s += `<text x="${left - 6}" y="${y + 3}" text-anchor="end">${f ? fmtShort((max / 1.12) * f) : '0'}</text>`;
-    });
-    cols.forEach((c, i) => {
-      const x0 = left + i * colW;
-      const gw = Math.min(26, (colW * 0.72) / c.groups.length);
-      const gx = x0 + (colW - gw * c.groups.length) / 2;
-      if (!c.has) {
-        s += `<rect x="${x0 + colW * 0.2}" y="${top + plotH - 18}" width="${colW * 0.6}" height="18" rx="5" fill="none" stroke="var(--line)" stroke-dasharray="3 3"/>`;
-      }
-      c.groups.forEach((g, gi) => {
-        let y = top + plotH;
-        g.forEach((seg) => {
-          const h = (Math.max(0, seg.v) / max) * plotH;
-          if (h <= 0) return;
-          y -= h;
-          s += `<rect x="${gx + gi * gw + 1}" y="${y}" width="${gw - 2}" height="${h}" rx="3" fill="${seg.color}" opacity="${c.cur ? 1 : 0.78}"><title>${esc(c.label)}: ${fmt(seg.v)}${seg.name ? ' ' + esc(seg.name) : ''}</title></rect>`;
-        });
-      });
-      if (c.cur && opts.valueLabel) {
-        const tot = c.groups[0].reduce((n, sg) => n + sg.v, 0);
-        s += `<text class="val" x="${x0 + colW / 2}" y="${top + plotH - (tot / max) * plotH - 5}" text-anchor="middle">${fmtShort(tot)}</text>`;
-      }
-      s += `<text class="${c.cur ? 'cur' : ''}" x="${x0 + colW / 2}" y="${H - 6}" text-anchor="middle">${esc(c.label)}</text>`;
-    });
-    return `<div class="chart">${s}</svg></div>`;
-  }
-
   function render() {
     document.body.classList.toggle('private', !!ui.private);
     $('#privacyBtn').innerHTML = icon(ui.private ? 'eyeOff' : 'eye');
@@ -475,7 +413,7 @@
     const navTab = ui.tab === 'trend' || ui.tab === 'cukai' ? 'home' : ui.tab;
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === navTab));
     app.dataset.tab = ui.tab;
-    app.classList.toggle('on-hero', ui.tab === 'home' || ui.tab === 'accounts'); // these two open with the blue header
+    app.classList.toggle('on-hero', ['home', 'accounts', 'trend'].includes(ui.tab)); // these open with the blue header
     $('#pageTitle').textContent = TITLES[ui.tab];
     const ml = $('#monthLabel');
     ml.textContent = `${shortMonth(ui.month)} ${ui.month.slice(0, 4)}`;
@@ -586,7 +524,7 @@
             : `<div class="empty">Belum ada transaksi ${esc(monthLabel(m))} lagi.<br><button class="btn" data-act="add" style="width:auto;display:inline-flex;padding:10px 18px">Tambah transaksi</button></div>`}
       </div>
 
-      <button class="trend-link" data-act="tab" data-tab="trend">${icon('trend')}<span>Trend 6 bulan</span>${icon('chevR')}</button>
+      <button class="trend-link" data-act="tab" data-tab="trend">${icon('trend')}<span>Overview tahunan</span>${icon('chevR')}</button>
       <button class="trend-link" data-act="tab" data-tab="cukai">${icon('receipt')}<span>Cukai content</span>${cukaiBadge()}${icon('chevR')}</button>`;
   }
 
@@ -750,70 +688,178 @@
     </button>`;
   }
 
+  /* ---------- overview tahunan ---------- */
+  /* Income from before the app existed sits in the Settings tab: key "sejarah_<tahun>_<id kategori>", value = 12 amounts
+     split by "|" from Januari. "sejarah_<tahun>_nota" says what is still missing. Months with real transactions win. */
+  function pastIncome() {
+    const out = {};
+    Object.keys((data && data.settings) || {}).forEach((k) => {
+      const hit = /^sejarah_(\d{4})_(.+)$/.exec(k);
+      if (!hit) return;
+      const y = out[hit[1]] = out[hit[1]] || { cats: {}, note: '' };
+      if (hit[2] === 'nota') y.note = String(data.settings[k]);
+      else y.cats[hit[2]] = String(data.settings[k]).split('|').map((v) => num(v.trim()));
+    });
+    return out;
+  }
+  function yearStats(year, past) {
+    const old = past[year] || { cats: {}, note: '' };
+    const now = todayStr().slice(0, 7);
+    const months = MON_S.map((_, i) => {
+      const m = `${year}-${String(i + 1).padStart(2, '0')}`;
+      const s = monthStats(m);
+      const x = { m, income: s.income, expense: s.expense, cats: s.cats, saving: savingsOf(m), tx: monthTx(m).length, partial: m === now };
+      if (!x.income) Object.keys(old.cats).forEach((c) => {
+        const v = num(old.cats[c][i]);
+        if (v) { x.income += v; x.cats[c] = (x.cats[c] || 0) + v; }
+      });
+      x.income = round2(x.income); x.expense = round2(x.expense);
+      x.has = !!(x.income || x.expense);
+      x.net = round2(x.income - x.expense);
+      return x;
+    });
+    const sum = (k) => round2(months.reduce((n, x) => n + x[k], 0));
+    const y = { year, months, note: old.note, income: sum('income'), expense: sum('expense'), saving: sum('saving'), has: months.some((x) => x.has) };
+    // Without spending records for a month, "masuk tolak keluar" would look far better than it was, so the year shows income only.
+    y.whole = y.has && !months.some((x) => x.income && !x.expense && !x.partial);
+    y.net = round2(y.income - y.expense);
+    return y;
+  }
+  const fmtK = (n, sign) => (sign && n > 0 ? '+' : '') + fmtShort(n);
+
+  function yearChart(y, sel) {
+    const top = Math.max(1, ...y.months.map((x) => x.income)), low = Math.max(0, ...y.months.map((x) => x.expense));
+    const size = low ? 176 : 132, px = size / (top + low);
+    const raw = Math.max(top, low) / 2, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const step = [5, 2, 1].map((k) => k * mag).find((v) => v <= raw) || mag;
+    const lines = (max, dir) => { const out = []; for (let v = step; v <= max; v += step) out.push(`<i class="yc-line" style="top:${(top - dir * v) * px}px"><b>${v >= 1000 ? `${round2(v / 1000)}k` : v}</b></i>`); return out.join(''); };
+    return `<div class="yc" role="group" aria-label="Duit masuk dan keluar ikut bulan, ${y.year}">
+      <div class="yc-grid" style="height:${size}px" aria-hidden="true">${lines(top, 1)}<i class="yc-line zero" style="top:${top * px}px"></i>${lines(low, -1)}</div>
+      ${y.months.map((x) => `<button class="yc-col ${x.m === sel ? 'on' : ''}" data-act="ov-month" data-m="${x.m}" ${x.has ? '' : 'disabled'} aria-pressed="${x.m === sel}" aria-label="${esc(monthLabel(x.m))}: ${x.has ? `masuk ${fmt(x.income)}, ${x.expense ? `keluar ${fmt(x.expense)}` : 'belanja tiada rekod'}` : 'tiada rekod'}">
+        <span class="yc-plot" style="height:${size}px">${x.income ? `<i class="in" style="top:${(top - x.income) * px}px;height:${x.income * px}px"></i>` : ''}${x.expense ? `<i class="out" style="top:${top * px}px;height:${x.expense * px}px"></i>` : ''}</span>
+        <em>${shortMonth(x.m)}</em></button>`).join('')}
+    </div>`;
+  }
+
+  // Ranked rows with a bar each: where the money went, or where it came from.
+  function shareList(rows, total, cls) {
+    return `<div class="list">${rows.map((r) => {
+      const pct = total ? Math.round((r.sum / total) * 100) : 0;
+      return `<div class="row src-row"><span class="row-ico">${esc(r.icon)}</span>
+        <span class="row-main"><span class="t">${esc(r.name)}</span><span class="bar ${cls}"><i style="width:${Math.max(2, pct)}%"></i></span></span>
+        <span class="row-amt"><span class="money">${fmt(r.sum)}</span><small>${pct < 1 ? 'bawah 1%' : `${pct}%`}</small></span></div>`;
+    }).join('')}</div>`;
+  }
+
   function trendView() {
-    const N = 6;
-    const ser = monthSeries(ui.month, N);
-    const cur = ser[N - 1], prev = ser[N - 2];
-    const withData = ser.filter((x) => x.has);
-    const avg = (k) => withData.length ? withData.reduce((n, x) => n + x[k], 0) / withData.length : 0;
-    const best = withData.slice().sort((a, b) => b.net - a.net)[0];
-    const cards = [
-      ['Masuk', 'income', true, '#45C987', 'Semua sumber'],
-      ['Keluar', 'expense', false, '#F2696D', 'Belanja je, tak kira transfer'],
-      ['Net', 'net', true, '#4D8BFF', 'Masuk tolak keluar'],
-      ['Saving', 'saving', true, '#A78BFA', 'Pindah ke KWSP, ASNB & pelaburan']
-    ];
-    const incomeCats = categories('income');
-    const incColor = {};
-    incomeCats.forEach((c, i) => { incColor[c.id] = INCOME_COLORS[i % INCOME_COLORS.length]; });
-    const incUsed = incomeCats.filter((c) => ser.some((x) => x.cats[c.id]));
-    // category table: this month vs average of previous months with data
-    const prevWith = ser.slice(0, N - 1).filter((x) => x.has);
-    const rows = categories('expense').map((c) => {
-      const now = cur.cats[c.id] || 0;
-      const av = prevWith.length ? prevWith.reduce((n, x) => n + (x.cats[c.id] || 0), 0) / prevWith.length : null;
-      return { c, now, av };
-    }).filter((r) => r.now || r.av).sort((a, b) => b.now - a.now).slice(0, 10);
+    const past = pastIncome();
+    const thisYear = todayStr().slice(0, 4);
+    const years = [...new Set([thisYear, ...Object.keys(past), ...(data.transactions || []).map((t) => String(t.date).slice(0, 4))])]
+      .filter((y) => /^\d{4}$/.test(y) && y <= thisYear).sort();
+    const all = years.map((y) => yearStats(y, past)).filter((y) => y.has || y.year === thisYear);
+    const at = Math.max(0, all.findIndex((y) => y.year === (ui.ovYear || ui.month.slice(0, 4))));
+    const y = all[at], before = all[at - 1], after = all[at + 1];
+    const withData = y.months.filter((x) => x.has);
+    const cur = withData.find((x) => x.m === (ui.ovMonth || ui.month)) || withData[withData.length - 1];
+    const full = withData.filter((x) => !x.partial), base = full.length ? full : withData;
+    const avg = (k) => (base.length ? base.reduce((n, x) => n + x[k], 0) / base.length : 0);
+    const ranked = base.slice().sort((a, b) => b.net - a.net), peak = withData.slice().sort((a, b) => b.income - a.income)[0];
 
-    return `
-      ${sectionHead('', 'Trend 6 bulan', '', `<button class="link-btn" data-act="tab" data-tab="home">Kembali</button>`)}
-      <div class="spark-grid">${cards.map(([label, k, upGood, color, sub], i) => `
-        <div class="spark-card ${i === 0 ? 'feature' : ''}">
-          <div class="lbl"><span>${label}</span>${prev.has && cur.has ? deltaPill(cur[k], prev[k], upGood, false) : ''}</div>
-          <div class="val money ${k === 'expense' ? 'neg' : k === 'net' ? (cur.net >= 0 ? 'pos' : 'neg') : ''}">${cur.has ? fmt(cur[k], k === 'net') : '<span class="faint">Takde data</span>'}</div>
-          ${sparkline(ser.map((x) => (x.has ? x[k] : null)), i === 0 ? '#ffffff' : color)}
-        </div>`).join('')}
-      </div>
+    // Compare with last year only over the same finished months, and only when both years are fully recorded.
+    const same = before && before.whole && y.whole && !before.note && !y.note && Number(before.year) === Number(y.year) - 1
+      ? full.map((x) => [x, before.months[Number(x.m.slice(5)) - 1]]) : [];
+    const canCompare = same.length > 0 && same.every(([, b]) => b.has);
+    const spanOf = canCompare ? [...new Set(same.length < 12 ? [shortMonth(full[0].m), shortMonth(full[full.length - 1].m)] : [])].join('-') : '';
+    const delta = (k, upGood) => {
+      if (!canCompare) return '';
+      const a = same.reduce((n, [x]) => n + x[k], 0), b = same.reduce((n, [, x]) => n + x[k], 0);
+      const against = `${spanOf ? `${spanOf} ` : ''}${before.year}`;
+      return b && Math.abs(a - b) / b < 0.005 ? `<small>Sama macam ${against}</small>` : `<small>${deltaPill(a, b, upGood, true)} dari ${against}</small>`;
+    };
 
+    const hero = `<section class="hero home-hero ov-hero">
+        <div class="ov-top"><button class="ov-back" data-act="tab" data-tab="home">${icon('chevL')}Kembali</button>
+          <div class="ov-year"><button data-act="ov-year" data-y="${before ? before.year : ''}" ${before ? '' : 'disabled'} aria-label="Tahun sebelum">${icon('chevL')}</button><b>${y.year}</b><button data-act="ov-year" data-y="${after ? after.year : ''}" ${after ? '' : 'disabled'} aria-label="Tahun selepas">${icon('chevR')}</button></div></div>
+        ${y.whole || !y.has ? `
+          <div class="hh-label ${y.net < 0 ? 'over' : ''}">${y.net < 0 ? 'Belanja lebih dari masuk' : 'Baki bersih'}</div>
+          <div class="hh-big money">${fmt(y.net, true)}</div>
+          <div class="hh-sub">Masuk tolak keluar${y.year === thisYear ? ', setakat hari ni' : ''}</div>
+          <div class="hh-row"><div><span>Masuk</span><b class="money">${fmt(y.income)}</b>${delta('income', true)}</div>
+            <div><span>Keluar</span><b class="money">${fmt(y.expense)}</b>${delta('expense', false)}</div></div>` : `
+          <div class="hh-label">Duit masuk</div>
+          <div class="hh-big money">${fmt(y.income)}</div>
+          <div class="hh-sub">${y.expense ? 'Rekod belanja belum lengkap' : 'Rekod belanja belum ada'}</div>
+          <div class="hh-row"><div><span>Purata sebulan</span><b class="money">${fmt(avg('income'))}</b></div>
+            <div><span>Paling tinggi, ${shortMonth(peak.m)}</span><b class="money">${fmt(peak.income)}</b></div></div>`}
+      </section>`;
+    if (!cur) return `${hero}<div class="section"><div class="empty">Belum ada transaksi tahun ni.</div></div>${all.length > 1 ? yearRows(all, y) : ''}`;
+
+    const spend = {}, earn = {};
+    y.months.forEach((x) => Object.keys(x.cats).forEach((id) => {
+      const c = idx.cat[id] || {};
+      if (c.kind === 'income') earn[id] = (earn[id] || 0) + x.cats[id];
+      else { const g = c.group || 'Lifestyle'; spend[g] = (spend[g] || 0) + x.cats[id]; }
+    }));
+    const byGroup = EXP_GROUPS.filter(([g]) => spend[g]).map(([g, ic]) => ({ name: g, icon: ic, sum: spend[g] })).sort((a, b) => b.sum - a.sum);
+    const bySource = Object.keys(earn).map((id) => ({ name: (idx.cat[id] || {}).name || 'Tanpa kategori', icon: (idx.cat[id] || {}).icon || '•', sum: earn[id] })).sort((a, b) => b.sum - a.sum);
+
+    const others = full.filter((x) => x.m !== cur.m && x.expense);
+    const catRows = Object.keys(idx.cat).filter((id) => idx.cat[id].kind !== 'income').map((id) => ({
+      c: idx.cat[id], now: cur.cats[id] || 0, av: others.length ? others.reduce((n, x) => n + (x.cats[id] || 0), 0) / others.length : 0
+    })).filter((r) => r.now).sort((a, b) => b.now - a.now).slice(0, 8);
+
+    const line = (label, sub, val, cls) => `<div class="row"><span class="row-main"><span class="t">${label}</span>${sub ? `<span class="s">${sub}</span>` : ''}</span><span class="row-amt ${cls || ''}"><span class="money">${val}</span></span></div>`;
+    const span = `${base.length} bulan${full.length ? ' penuh' : ''}`;
+
+    return `${hero}
       <div class="section"><div class="card">
-        <div class="card-head"><div><h3>Cashflow: masuk vs keluar</h3></div>
-          <div class="chips-row">${best ? `<span class="stat-chip">Best <b>${shortMonth(best.m)}</b> <span class="money">${fmtShort(best.net)}</span></span>` : ''}<span class="stat-chip">Avg keluar <b class="money">${fmtShort(avg('expense'))}</b></span></div></div>
-        <div class="legend"><span><i style="background:#45C987"></i>Masuk</span><span><i style="background:#F2696D"></i>Keluar</span></div>
-        ${barChart(ser.map((x) => ({ label: shortMonth(x.m), cur: x.m === ui.month, has: x.has, groups: [[{ v: x.income, color: '#45C987', name: 'masuk' }], [{ v: x.expense, color: '#F2696D', name: 'keluar' }]] })), { label: 'Masuk vs keluar ikut bulan' })}
+        <div class="ov-read"><div class="card-head"><h3>${esc(monthLabel(cur.m))}</h3>${cur.tx ? `<button class="link-btn" data-act="ov-open" data-m="${cur.m}">Tengok transaksi</button>` : ''}</div>
+          <div class="ov-nums"><div><span><i class="in"></i>Masuk</span><b class="money">${fmt(cur.income)}</b></div>
+            ${cur.expense || y.whole ? `<div><span><i class="out"></i>Keluar</span><b class="money">${fmt(cur.expense)}</b></div>
+            <div><span>Baki</span><b class="money ${cur.net < 0 ? 'neg' : 'pos'}">${fmt(cur.net, true)}</b></div>` : '<div class="wide"><span><i class="out"></i>Keluar</span><b class="faint">Belum ada rekod</b></div>'}</div></div>
+        ${yearChart(y, cur.m)}
       </div></div>
 
+      ${all.length > 1 ? yearRows(all, y) : ''}
+
+      ${y.whole ? `<div class="section">${sectionHead('', `Ringkas ${y.year}`)}
+        <div class="list ov-lines">
+          ${line('Purata masuk sebulan', span, fmt(avg('income')))}
+          ${line('Purata keluar sebulan', span, fmt(avg('expense')))}
+          ${y.saving ? line('Saving', 'KWSP, ASNB dan pelaburan', fmt(y.saving)) : ''}
+          ${ranked.length > 1 ? line('Bulan paling baik', esc(monthLabel(ranked[0].m)), fmt(ranked[0].net, true), ranked[0].net < 0 ? 'neg' : 'pos') + line('Bulan paling ketat', esc(monthLabel(ranked[ranked.length - 1].m)), fmt(ranked[ranked.length - 1].net, true), ranked[ranked.length - 1].net < 0 ? 'neg' : 'pos') : ''}
+        </div></div>` : ''}
+
       <div class="grid-2">
-        <div class="section"><div class="card">
-          <div class="card-head"><div><h3>Belanja ikut kumpulan</h3></div><span class="stat-chip">Purata <b class="money">${fmtShort(avg('expense'))}</b></span></div>
-          <div class="legend">${EXP_GROUPS.filter(([g]) => ser.some((x) => x.groups[g])).map(([g]) => `<span><i style="background:${GROUP_COLORS[g]}"></i>${esc(g)}</span>`).join('')}</div>
-          ${barChart(ser.map((x) => ({ label: shortMonth(x.m), cur: x.m === ui.month, has: x.has, groups: [EXP_GROUPS.map(([g]) => ({ v: x.groups[g] || 0, color: GROUP_COLORS[g], name: g }))] })), { label: 'Belanja ikut kumpulan', valueLabel: true })}
-        </div></div>
-        <div class="section"><div class="card">
-          <div class="card-head"><div><h3>Pendapatan ikut sumber</h3></div><span class="stat-chip">Purata <b class="money">${fmtShort(avg('income'))}</b></span></div>
-          <div class="legend">${incUsed.map((c) => `<span><i style="background:${incColor[c.id]}"></i>${esc(c.name)}</span>`).join('')}</div>
-          ${barChart(ser.map((x) => ({ label: shortMonth(x.m), cur: x.m === ui.month, has: x.has, groups: [incUsed.map((c) => ({ v: x.cats[c.id] || 0, color: incColor[c.id], name: c.name }))] })), { label: 'Pendapatan ikut sumber', valueLabel: true })}
-        </div></div>
+        ${byGroup.length ? `<div class="section">${sectionHead('', 'Belanja ke mana', '', `<span class="aside money">${fmt(y.expense)}</span>`)}${shareList(byGroup, y.expense, '')}</div>` : ''}
+        ${bySource.length ? `<div class="section">${sectionHead('', 'Duit masuk dari mana', '', `<span class="aside money">${fmt(y.income)}</span>`)}${shareList(bySource, y.income, 'ok')}</div>` : ''}
       </div>
 
-      <div class="section">
-        ${sectionHead('Kategori', `${esc(monthLabel(cur.m))} vs purata`, prevWith.length ? `Purata ${prevWith.length} bulan sebelum yang ada data` : 'Belum cukup data nak kira purata')}
-        ${rows.length ? `<div class="list">${rows.map((r) => {
+      ${catRows.length ? `<div class="section">
+        ${sectionHead('', others.length ? `${esc(monthLabel(cur.m))} vs purata` : `Belanja ${esc(monthLabel(cur.m))}`)}
+        <div class="list ov-cats">${catRows.map((r) => {
           const d = r.av ? ((r.now - r.av) / r.av) * 100 : null;
           return `<div class="row"><span class="row-ico">${esc(r.c.icon)}</span>
-            <span class="row-main"><span class="t">${esc(r.c.name)}</span><span class="s">${r.av !== null ? `Purata ${fmt(r.av)}` : 'Takde purata'}</span></span>
-            <span class="row-amt"><span class="money">${fmt(r.now)}</span>${d !== null && isFinite(d) ? `<small class="${d > 0 ? 'neg' : 'pos'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d).toFixed(0)}%</small>` : ''}</span></div>`;
-        }).join('')}</div>` : '<div class="empty">Belum ada belanja bulan ni.</div>'}
-      </div>`;
+            <span class="row-main"><span class="t">${esc(r.c.name)}</span>${others.length ? `<span class="s">${r.av ? `Purata <span class="money cukai-in">${fmt(r.av)}</span>` : 'Bulan lain takde'}</span>` : ''}</span>
+            <span class="row-amt"><span class="money">${fmt(r.now)}</span>${d === null ? '' : Math.abs(d) < 1 ? '<small>sama</small>' : `<small class="${d > 0 ? 'neg' : 'pos'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d).toFixed(0)}%</small>`}</span></div>`;
+        }).join('')}</div>
+        ${others.length ? `<p class="hint">Purata dari ${others.length} bulan lain dalam ${y.year}. Tekan bulan dalam graf untuk tukar.</p>` : ''}
+      </div>` : ''}`;
+  }
+
+  function yearRows(all, y) {
+    const max = Math.max(1, ...all.flatMap((x) => [x.income, x.expense]));
+    const w = (v) => (v ? Math.max(1, (v / max) * 100) : 0);
+    const gaps = all.some((x) => x.has && !x.whole);
+    return `<div class="section">${sectionHead('', 'Tahun ke tahun')}
+      <div class="card ov-years">${all.slice().reverse().map((x) => `<button class="ov-yr ${x.year === y.year ? 'on' : ''}" data-act="ov-year" data-y="${x.year}" aria-pressed="${x.year === y.year}">
+          <b>${x.year}</b>
+          <span class="ov-bars"><i class="${x.whole ? 'in' : 'part'}" style="width:${w(x.income)}%"></i>${x.expense ? `<i class="out" style="width:${w(x.expense)}%"></i>` : ''}</span>
+          <span class="ov-val"><b class="money ${x.whole ? (x.net < 0 ? 'neg' : 'pos') : ''}">${x.whole ? fmtK(x.net, true) : fmtShort(x.income)}</b><small>${x.whole ? 'baki' : 'masuk'}</small></span>
+        </button>`).join('')}
+        <div class="ov-key"><span><i class="in"></i>Masuk</span><span><i class="out"></i>Keluar</span>${gaps ? '<span><i class="part"></i>Masuk sahaja, belanja belum ada</span>' : ''}</div>
+        ${y.note ? `<p class="hint">${y.year}: ${esc(y.note)}</p>` : ''}
+      </div></div>`;
   }
 
   function planGoals() {
@@ -2148,7 +2194,7 @@
     const a = e.target.closest('[data-act]');
     if (!a || a.closest('#sheetRoot')) return;
     const act = a.dataset.act;
-    if (act === 'tab') { ui.tab = a.dataset.tab; render(); window.scrollTo(0, 0); }
+    if (act === 'tab') { ui.tab = a.dataset.tab; ui.ovYear = ui.ovMonth = null; render(); window.scrollTo(0, 0); }
     else if (act === 'month') { ui.month = shiftMonth(ui.month, +a.dataset.d); ui.search = ''; render(); }
     else if (act === 'month-now') { ui.month = todayStr().slice(0, 7); render(); }
     else if (act === 'add') openTxSheet();
@@ -2176,6 +2222,16 @@
     else if (act === 'cat-budget') openCatBudgetSheet(a.dataset.id);
     else if (act === 'income-src') openIncomeSrcSheet(a.dataset.id);
     else if (act === 'import') openImportSheet();
+    else if (act === 'ov-year' || act === 'ov-month') {
+      if (act === 'ov-year') { ui.ovYear = a.dataset.y; ui.ovMonth = null; } else { ui.ovYear = a.dataset.m.slice(0, 4); ui.ovMonth = a.dataset.m; }
+      const row = a.classList.contains('ov-yr'), step = a.getAttribute('aria-label');
+      render();
+      if (row) return window.scrollTo(0, 0); // the figures that changed are at the top
+      // The page is redrawn, so put the keyboard back on what was pressed.
+      const again = $(act === 'ov-month' ? `.yc-col[data-m="${ui.ovMonth}"]` : `.ov-year [aria-label="${step}"]`);
+      if (again) again.focus({ preventScroll: true });
+    }
+    else if (act === 'ov-open') { ui.month = a.dataset.m; ui.tab = 'tx'; ui.search = ''; render(); window.scrollTo(0, 0); }
     else if (act === 'cukai-year') { ui.cukaiYear = a.dataset.y; render(); }
     else if (act === 'cukai-row') { const r = (data.cukai || [])[+a.dataset.i]; if (r) openCukaiSheet(r); }
     else if (act === 'cukai-retry') { cukaiErr = ''; sync(); }

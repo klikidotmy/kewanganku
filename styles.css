@@ -54,6 +54,9 @@
   --amber: #F2B14C;
   --coral: #F2696D;
   --scrim: rgba(5, 10, 25, .55);
+  --flow-in: #12A866;
+  --flow-out: #C2272D;
+  --flow-part: #7F8BA3;
   --brand-fill: #1565FF;
   --mark-fill: #1565FF;
   --font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -66,7 +69,7 @@
     color-scheme: dark;
     --bg: #0A0F1C; --surface: #121A2B; --surface-2: #1A2336; --line: #243049; --line-2: #1E283D;
     --text: #EEF2FA; --text-2: #B6C0D4; --muted: #7F8BA3; --bar: #4D8BFF; --bar-soft: #22396B;
-    --neg: #F08A50; --brand-soft: #16264A; --good: #45C987; --good-bg: #11301F; --warn: #F2B14C;
+    --neg: #F08A50; --brand-soft: #16264A; --good: #45C987; --good-bg: #11301F; --flow-in: #37B87A; --flow-out: #D93F48; --warn: #F2B14C;
     --warn-bg: #352710; --bad: #F2696D; --bad-bg: #3A1A1C; --navy: #070F26; --navy-2: #0B1F5C;
     --shadow: 0 1px 2px rgba(0, 0, 0, .3); --shadow-lg: 0 10px 30px rgba(0, 0, 0, .4);
     --card-bg: #121A2B; --card-edge: rgba(255, 255, 255, .06); --hero-top: #1250D2; --hero-grad: linear-gradient(195deg, var(--hero-top) 0%, #0E40AE 60%, #0B3392 100%); --hero-panel: #09245F;
@@ -76,7 +79,7 @@
   color-scheme: dark;
   --bg: #0A0F1C; --surface: #121A2B; --surface-2: #1A2336; --line: #243049; --line-2: #1E283D;
   --text: #EEF2FA; --text-2: #B6C0D4; --muted: #7F8BA3; --bar: #4D8BFF; --bar-soft: #22396B;
-  --neg: #F08A50; --brand-soft: #16264A; --good: #45C987; --good-bg: #11301F; --warn: #F2B14C;
+  --neg: #F08A50; --brand-soft: #16264A; --good: #45C987; --good-bg: #11301F; --flow-in: #37B87A; --flow-out: #D93F48; --warn: #F2B14C;
   --warn-bg: #352710; --bad: #F2696D; --bad-bg: #3A1A1C; --navy: #070F26; --navy-2: #0B1F5C;
   --shadow: 0 1px 2px rgba(0, 0, 0, .3); --shadow-lg: 0 10px 30px rgba(0, 0, 0, .4);
   --card-bg: #121A2B; --card-edge: rgba(255, 255, 255, .06); --hero-top: #1250D2; --hero-grad: linear-gradient(195deg, var(--hero-top) 0%, #0E40AE 60%, #0B3392 100%); --hero-panel: #09245F;
@@ -201,34 +204,9 @@ main { padding: 14px 16px calc(var(--safe-b) + 150px); outline: none; max-width:
 .card + .card { margin-top: 12px; }
 .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
 .card-head h3 { font-size: 15.5px; font-weight: 800; margin-top: 3px; }
-.chips-row { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-.stat-chip { font-size: 11.5px; padding: 4px 9px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); white-space: nowrap; }
-.stat-chip b { color: var(--text); }
 .grid-2 { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
 .grid-2 > * { min-width: 0; }
 @media (min-width: 960px) { .grid-2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } .grid-2 > .section { margin-top: 26px; } }
-
-/* ---------- sparkline KPI cards (trend) ---------- */
-.spark-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-@media (min-width: 720px) { .spark-grid { grid-template-columns: repeat(4, 1fr); } }
-.spark-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 14px 0; overflow: hidden; display: flex; flex-direction: column; gap: 4px; box-shadow: var(--shadow); color: var(--text); }
-.spark-card.feature { background: url('corak.svg') right -92px top -236px / 600px 700px no-repeat, var(--hero-grad); color: var(--white); border-color: transparent; }
-.spark-card .lbl { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
-.spark-card.feature .lbl, .spark-card.feature .sub { color: var(--on-dark-78); }
-.spark-card.feature .pill { background: var(--glass-18); color: var(--white); }
-.spark-card .val { font-size: clamp(17px, 4.6vw, 22px); font-weight: 800; letter-spacing: -.02em; white-space: nowrap; }
-.spark-card .sub { font-size: 11.5px; color: var(--muted); }
-.spark-card svg { margin: 6px -14px 0; width: calc(100% + 28px); height: 46px; }
-
-/* ---------- charts ---------- */
-.chart svg { width: 100%; height: auto; overflow: visible; }
-.chart text { font-family: var(--font); fill: var(--muted); font-size: 10px; }
-.chart text.cur { fill: var(--bar); font-weight: 700; }
-.chart text.val { fill: var(--text); font-weight: 700; }
-.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 10px; font-size: 12px; color: var(--text-2); }
-.legend span { display: inline-flex; align-items: center; gap: 6px; }
-.legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
-.chart-note { font-size: 11.5px; color: var(--muted); margin-top: 8px; }
 
 /* ---------- ranked bars ---------- */
 .rank { display: grid; gap: 12px; }
@@ -407,8 +385,8 @@ body.private .money { filter: blur(7px); transition: filter .2s; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 /* ---------- v2.5 card refresh: borderless surfaces, soft depth, account colour as a glow ---------- */
-#app:is([data-tab="accounts"], [data-tab="cukai"]) .month-pick { display: none; }
-.card, .list, .goal, .tl-items, .spark-card:not(.feature), .mini-stats > div, .acc {
+#app:is([data-tab="accounts"], [data-tab="cukai"], [data-tab="trend"]) .month-pick { display: none; }
+.card, .list, .goal, .tl-items, .mini-stats > div, .acc {
   background: var(--card-bg); border: 1px solid var(--card-edge); box-shadow: var(--card-hi), var(--shadow); color: var(--text);
 }
 .list { border-radius: var(--radius); }
@@ -744,3 +722,64 @@ body.private .money { filter: blur(7px); transition: filter .2s; }
 .cukai-pct .input { padding-right: 32px; }
 .cukai-pct i { position: absolute; right: 13px; top: 50%; transform: translateY(-50%); font-style: normal; color: var(--muted); }
 .cukai-more { display: inline-block; min-height: 36px; margin-top: 4px; }
+
+/* ---------- overview tahunan ---------- */
+.ov-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.ov-back { display: inline-flex; align-items: center; gap: 2px; min-height: 40px; margin-left: -6px; padding-right: 8px; font-size: 14px; font-weight: 700; color: var(--white); }
+.ov-top svg { width: 18px; height: 18px; }
+.ov-year { display: flex; align-items: center; background: rgba(6, 28, 96, .42); border-radius: 13px; padding: 2px; }
+.ov-year b { min-width: 46px; text-align: center; font-size: 15px; font-weight: 800; }
+.ov-year button { width: 40px; height: 36px; border-radius: 11px; display: grid; place-items: center; color: var(--white); }
+.ov-year button:active { background: var(--glass-16); }
+.ov-year button:disabled { opacity: .35; cursor: default; }
+.ov-hero :focus-visible { outline-color: var(--white); }
+.ov-hero .hh-row span { color: rgba(255, 255, 255, .85); }
+.ov-hero .hh-row small { font-size: 11.5px; color: rgba(255, 255, 255, .85); margin-top: 3px; }
+.ov-hero .hh-row .pill { margin: 0 2px 0 0; font-size: 11px; color: var(--white); }
+
+.ov-read .card-head { align-items: center; margin-bottom: 8px; }
+.ov-read .card-head h3 { margin: 0; font-size: 17px; }
+.ov-read .link-btn { min-height: 32px; }
+.ov-nums { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 6px 12px; margin-bottom: 18px; }
+.ov-nums .wide { grid-column: span 2; }
+.ov-nums span { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.ov-nums b { font-size: clamp(14px, 4.1vw, 17px); font-weight: 800; letter-spacing: -.02em; white-space: nowrap; }
+.ov-nums i, .ov-key i { flex: none; width: 9px; height: 9px; border-radius: 3px; }
+:is(.ov-nums, .ov-key, .ov-bars, .yc-plot) i.in { background: var(--flow-in); }
+:is(.ov-nums, .ov-key, .ov-bars, .yc-plot) i.out { background: var(--flow-out); }
+:is(.ov-key, .ov-bars) i.part { background: var(--flow-part); }
+
+.yc { position: relative; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); padding-left: 22px; }
+.yc-grid { position: absolute; inset: 4px 0 auto 0; pointer-events: none; }
+.yc-line { position: absolute; left: 22px; right: 0; border-top: 1px solid var(--line-2); }
+.yc-line.zero { border-color: var(--muted); }
+.yc-line b { position: absolute; left: -22px; top: -8px; font-size: 10.5px; font-weight: 500; font-style: normal; color: var(--muted); }
+.yc-col { position: relative; padding: 4px 0 6px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.yc-col.on { background: var(--surface-2); }
+.yc-col:disabled { cursor: default; }
+.yc-plot { position: relative; width: 100%; }
+.yc-plot i { position: absolute; left: 50%; width: min(62%, 24px); transform: translateX(-50%); }
+.yc-plot i.in { border-radius: 4px 4px 0 0; }
+.yc-plot i.out { border-radius: 0 0 4px 4px; border-top: 2px solid var(--card-bg); background-clip: padding-box; }
+.yc-col.on .yc-plot i.out { border-top-color: var(--surface-2); }
+.yc-col em { font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--muted); }
+.yc-col.on em { color: var(--text); font-weight: 800; }
+.yc-col:not(.on) .yc-plot i { opacity: .72; }
+@media (hover: hover) { .yc-col:not(:disabled):hover .yc-plot i { opacity: 1; } }
+
+.ov-years { padding: 6px 16px 14px; }
+.ov-yr { display: grid; grid-template-columns: 40px minmax(0, 1fr) 74px; align-items: center; gap: 10px; width: 100%; min-height: 54px; text-align: left; }
+.ov-yr + .ov-yr { border-top: 1px solid var(--line-2); }
+.ov-yr > b { font-size: 14px; font-weight: 700; color: var(--text-2); }
+.ov-yr.on > b { color: var(--bar); font-weight: 800; }
+.ov-bars { display: grid; gap: 2px; }
+.ov-bars i { height: 9px; border-radius: 0 4px 4px 0; }
+.ov-val { text-align: right; }
+.ov-val b { display: block; font-size: 14px; font-weight: 800; white-space: nowrap; }
+.ov-val small { font-size: 11.5px; color: var(--muted); }
+.ov-key { display: flex; flex-wrap: wrap; gap: 4px 14px; padding-top: 12px; border-top: 1px solid var(--line-2); font-size: 12px; color: var(--text-2); }
+.ov-key span { display: inline-flex; align-items: center; gap: 6px; }
+.ov-lines .row + .row::before { left: 16px; }
+.ov-cats small.neg { color: var(--bad); }
+.ov-cats small.pos { color: var(--good); }
+@media (max-width: 350px) { .ov-nums { gap: 6px 8px; } .ov-nums b { font-size: 12.5px; } }

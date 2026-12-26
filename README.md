@@ -10,6 +10,7 @@ PWA kewangan peribadi. Data disimpan dalam Google Sheet sendiri melalui Apps Scr
 - Akaun debit, kad kredit dan PayLater (dengan baki had), pinjaman, pelaburan, dan nilai bersih
 - Komitmen bulanan dengan checklist bayar / belum bayar
 - Bajet ikut kategori dan ringkasan ikut kumpulan
+- Overview tahunan: baki bersih setahun, graf masuk dan keluar 12 bulan, tahun ke tahun, dan ke mana duit pergi
 - Kemas kini baki sebenar akaun (direkod sebagai pelarasan, bukan belanja)
 - Berfungsi offline: perubahan disimpan dan sync bila online semula
 - Mod privasi untuk kaburkan angka
@@ -57,6 +58,6 @@ Token bot tak pernah masuk repo ni atau app.
 | Accounts | id, name, type, group (debit / credit / borrowed / invest), last4, opening_balance (hutang negatif), credit_limit, color, order, archived, note |
 | Categories | id, name, kind, group, icon, budget, order, archived |
 | Commitments | id, name, amount, due_day, category_id, account_id, start_month, end_month, active, note, kind, to_account_id, partial, auto (TRUE = app rekod sendiri bila sampai hari bulan) |
-| Settings | opening_date: transaksi sebelum tarikh ni disimpan sebagai sejarah dan tak ubah baki akaun |
+| Settings | opening_date: transaksi sebelum tarikh ni disimpan sebagai sejarah dan tak ubah baki akaun. Duit masuk tahun sebelum app ada boleh diisi sebagai `sejarah_<tahun>_<id kategori>` dengan 12 jumlah dari Januari, contoh `100 \| 0 \| 250 ...`, dan `sejarah_<tahun>_nota` untuk apa yang belum lengkap. Bulan yang ada transaksi sebenar guna transaksi tu |
 | Belanja Content | Tarikh, Perkara, Kategori, Jenis (Belanja / Modal), Jumlah, % Guna Bisnes, Anggaran Boleh Tolak (formula), Akaun Bayar, Resit / Link, ID Transaksi, Nota. Dibaca dan ditulis oleh bahagian Cukai; dipadankan melalui ID Transaksi |
 | Sampel Percuma | Rekod cukai, diisi terus dalam Sheet. App tak baca atau tulis tab ni |
