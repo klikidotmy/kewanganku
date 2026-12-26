@@ -699,7 +699,7 @@ body.private .money { filter: blur(7px); transition: filter .2s; }
 .hh-label.over { display: inline-block; padding: 3px 10px; border-radius: 999px; background: #FFE3E3; color: #A3161C; }
 .hero .kpi { border-top: 0; padding: 0; }
 @media (max-width: 959.98px) {
-  .on-hero .topbar { background: transparent; border-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; color: var(--white); transition: background-color .15s; }
+  .on-hero .topbar { background: transparent; border-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; color: var(--white); }
   .scrolled .on-hero .topbar { background: var(--hero-top); }
   .on-hero .topbar :is(.sync-state, .icon-btn, .month-pick button) { color: rgba(255, 255, 255, .92); }
   .on-hero .topbar #monthLabel { color: var(--white); }
