@@ -458,12 +458,13 @@
     $('#privacyBtn').innerHTML = icon(ui.private ? 'eyeOff' : 'eye');
     const view = $('#view');
     const app = $('#app');
-    if (!cfg || !data) { app.classList.add('setup-mode'); $('#pageTitle').textContent = 'baki.'; view.innerHTML = setupView(); bindSetup(); return; }
+    if (!cfg || !data) { app.classList.add('setup-mode'); app.classList.remove('on-hero'); $('#pageTitle').textContent = 'baki.'; view.innerHTML = setupView(); bindSetup(); return; }
     app.classList.remove('setup-mode');
     if (!TITLES[ui.tab]) ui.tab = 'home';
     const navTab = ui.tab === 'trend' ? 'home' : ui.tab;
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === navTab));
     app.dataset.tab = ui.tab;
+    app.classList.toggle('on-hero', ui.tab === 'home' || ui.tab === 'accounts'); // these two open with the blue header
     $('#pageTitle').textContent = TITLES[ui.tab];
     const ml = $('#monthLabel');
     ml.textContent = `${shortMonth(ui.month)} ${ui.month.slice(0, 4)}`;
@@ -524,8 +525,8 @@
 
     return `
       <section class="hero home-hero">
-        <div class="hh-label">${hasBudget ? (remain >= 0 ? 'Boleh belanja' : 'Lebih budget') : 'Baki bulan ni'}</div>
-        <div class="hh-big money ${heroVal < 0 ? 'hc-out' : ''}">${fmt(Math.abs(heroVal))}</div>
+        <div class="hh-label ${hasBudget && remain < 0 ? 'over' : ''}">${hasBudget ? (remain >= 0 ? 'Boleh belanja' : 'Lebih budget') : 'Baki bulan ni'}</div>
+        <div class="hh-big money">${hasBudget ? fmt(Math.abs(heroVal)) : fmt(heroVal)}</div>
         <div class="hh-sub">${hasBudget
           ? (remain >= 0 ? (cur ? `${money(perDay)} sehari, ${daysLeft} hari lagi` : `dari budget ${money(budgetTotal)}`) : `dari budget ${money(budgetTotal)}`)
           : 'Masuk tolak keluar'}</div>
@@ -1014,9 +1015,9 @@
   function setupView() {
     return `<section class="setup">
       <h1>Connect ke Sheet kau</h1>
-      <p>Ada <strong>link setup</strong>? Buka je link tu, terus masuk. Kalau takde, isi URL web app Apps Script dan token dari function setup(). Data kekal dalam Google Sheet kau sendiri.</p>
+      <p>Ada <strong>link setup</strong>? Tampal dalam ruang pertama, token tak perlu isi. Kalau takde, isi URL web app Apps Script dan token dari function setup(). Data kekal dalam Google Sheet kau sendiri.</p>
       <div class="form-grid">
-        <label>URL web app<input class="input" id="cfgUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></label>
+        <label>Link setup atau URL web app<input class="input" id="cfgUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></label>
         <label>Token<input class="input" id="cfgToken" type="password" placeholder="Token dari log setup()" autocomplete="off"></label>
       </div>
       <button class="btn" id="cfgSave">Connect</button>
@@ -1049,11 +1050,16 @@
   const b64u = (str) => btoa(unescape(encodeURIComponent(str))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const unb64u = (str) => decodeURIComponent(escape(atob(str.replace(/-/g, '+').replace(/_/g, '/'))));
   function setupLink() { return `${location.origin}${location.pathname}#setup=${b64u(JSON.stringify({ u: cfg.url, t: cfg.token }))}`; }
-  function readSetupLink() {
-    const m = location.hash.match(/^#setup=([A-Za-z0-9_-]+)$/);
+  function parseSetupLink(str) {
+    const m = String(str).trim().match(/#setup=([A-Za-z0-9_-]+)$/);
     if (!m) return null;
-    history.replaceState(null, '', location.pathname + location.search); // drop the secret from the address bar and history
     try { const o = JSON.parse(unb64u(m[1])); return o && o.u && o.t ? { url: String(o.u), token: String(o.t) } : null; } catch (e) { return null; }
+  }
+  function readSetupLink() {
+    if (!/^#setup=/.test(location.hash)) return null;
+    const o = parseSetupLink(location.hash);
+    history.replaceState(null, '', location.pathname + location.search); // drop the secret from the address bar and history
+    return o;
   }
   // Ask the browser to keep this app's storage, so the connection is not wiped when space runs low.
   function askPersist() { try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* not supported */ } }
@@ -1062,7 +1068,9 @@
     $('#cfgSave').onclick = async () => {
       const msg = $('#cfgMsg');
       msg.textContent = 'Connecting...';
-      const err = await connect($('#cfgUrl').value.trim(), $('#cfgToken').value.trim());
+      // The app on the Home Screen has its own storage and no address bar, so a setup link can be pasted here instead.
+      const link = parseSetupLink($('#cfgUrl').value);
+      const err = await (link ? connect(link.url, link.token) : connect($('#cfgUrl').value.trim(), $('#cfgToken').value.trim()));
       if (err) { msg.textContent = err; return; }
       render(); toast('Connected');
     };
@@ -1900,8 +1908,11 @@
     const fab = $('#addBtn');
     document.documentElement.classList.add('js');
     let lastY = window.scrollY;
+    const solid = () => document.documentElement.classList.toggle('scrolled', window.scrollY > 6);
+    solid();
     window.addEventListener('scroll', () => {
       const y = window.scrollY;
+      solid();
       if (y <= 120 || y < lastY - 4) fab.classList.remove('away');
       else if (y > lastY + 4) fab.classList.add('away');
       lastY = y;

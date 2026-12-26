@@ -33,7 +33,10 @@
   --radius-sm: 10px;
   --shadow: 0 1px 2px rgba(11, 21, 48, .04), 0 6px 20px -8px rgba(11, 21, 48, .10);
   --shadow-lg: 0 2px 4px rgba(11, 21, 48, .04), 0 18px 40px -16px rgba(11, 21, 48, .22);
-  --hero: #13287A;
+  --hero: #1048C4;
+  --hero-top: #1259E6;
+  --hero-grad: linear-gradient(195deg, var(--hero-top) 0%, #1048C4 60%, #0D3CA8 100%);
+  --hero-panel: #0A2E8A;
   --white: #FFFFFF;
   --glass-06: rgba(255, 255, 255, .06);
   --glass-08: rgba(255, 255, 255, .08);
@@ -66,7 +69,7 @@
     --neg: #F08A50; --brand-soft: #16264A; --good: #45C987; --good-bg: #11301F; --warn: #F2B14C;
     --warn-bg: #352710; --bad: #F2696D; --bad-bg: #3A1A1C; --navy: #070F26; --navy-2: #0B1F5C;
     --shadow: 0 1px 2px rgba(0, 0, 0, .3); --shadow-lg: 0 10px 30px rgba(0, 0, 0, .4);
-    --card-bg: #121A2B; --card-edge: rgba(255, 255, 255, .06);
+    --card-bg: #121A2B; --card-edge: rgba(255, 255, 255, .06); --hero-top: #1250D2; --hero-grad: linear-gradient(195deg, var(--hero-top) 0%, #0E40AE 60%, #0B3392 100%); --hero-panel: #09245F;
   }
 }
 :root[data-theme="dark"] {
@@ -76,7 +79,7 @@
   --neg: #F08A50; --brand-soft: #16264A; --good: #45C987; --good-bg: #11301F; --warn: #F2B14C;
   --warn-bg: #352710; --bad: #F2696D; --bad-bg: #3A1A1C; --navy: #070F26; --navy-2: #0B1F5C;
   --shadow: 0 1px 2px rgba(0, 0, 0, .3); --shadow-lg: 0 10px 30px rgba(0, 0, 0, .4);
-  --card-bg: #121A2B; --card-edge: rgba(255, 255, 255, .06);
+  --card-bg: #121A2B; --card-edge: rgba(255, 255, 255, .06); --hero-top: #1250D2; --hero-grad: linear-gradient(195deg, var(--hero-top) 0%, #0E40AE 60%, #0B3392 100%); --hero-panel: #09245F;
 }
 
 * { box-sizing: border-box; }
@@ -150,7 +153,8 @@ main { padding: 14px 16px calc(var(--safe-b) + 150px); outline: none; max-width:
 .link-btn { color: var(--bar); font-size: 13px; font-weight: 700; }
 
 /* ---------- hero ---------- */
-.hero { position: relative; border-radius: 22px; padding: 20px; color: var(--white); background: var(--hero); overflow: hidden; }
+.hero { position: relative; isolation: isolate; border-radius: 22px; padding: 20px; color: var(--white); background: var(--hero); }
+.hero::before { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: url('corak.svg') right -72px top calc(var(--art-y, 0px) - 170px) / 600px 700px no-repeat, var(--hero-grad); }
 .hero-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
 .hero h2 { font-size: 22px; font-weight: 800; margin: 6px 0 4px; }
 .hero p { margin: 0; color: var(--on-dark-72); font-size: 13px; }
@@ -208,7 +212,7 @@ main { padding: 14px 16px calc(var(--safe-b) + 150px); outline: none; max-width:
 .spark-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @media (min-width: 720px) { .spark-grid { grid-template-columns: repeat(4, 1fr); } }
 .spark-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 14px 0; overflow: hidden; display: flex; flex-direction: column; gap: 4px; box-shadow: var(--shadow); color: var(--text); }
-.spark-card.feature { background: var(--hero); color: var(--white); border-color: transparent; }
+.spark-card.feature { background: url('corak.svg') right -92px top -236px / 600px 700px no-repeat, var(--hero-grad); color: var(--white); border-color: transparent; }
 .spark-card .lbl { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
 .spark-card.feature .lbl, .spark-card.feature .sub { color: var(--on-dark-78); }
 .spark-card.feature .pill { background: var(--glass-18); color: var(--white); }
@@ -682,3 +686,33 @@ body.private .money { filter: blur(7px); transition: filter .2s; }
 .src-row .row-amt .money { font-size: 15px; }
 .bar.warn i { background: var(--warn); }
 .src-row .row-main .s.neg { color: var(--bad); }
+
+/* ---------- header with the ring pattern ----------
+   corak.svg repeats the ring in the baki. logo. On phones the blue runs from the top of the screen down to a curved edge,
+   and the figures sit in a darker panel across that edge. On wide screens the same art stays inside the card. */
+.hh-row, .hero .kpi-grid { background: var(--hero-panel); border: 0; border-radius: 16px; padding: 14px 16px; }
+.home-hero .pace { margin: 0 0 16px; }
+.hh-sub, .hero .kpi-label { color: rgba(255, 255, 255, .92); }
+.hh-label { color: rgba(255, 255, 255, .92); }
+.hh-note { color: rgba(255, 255, 255, .9); }
+/* red on blue is hard to read, so going over budget turns the label into a red chip and keeps the number white */
+.hh-label.over { display: inline-block; padding: 3px 10px; border-radius: 999px; background: #FFE3E3; color: #A3161C; }
+.hero .kpi { border-top: 0; padding: 0; }
+@media (max-width: 959.98px) {
+  .on-hero .topbar { background: transparent; border-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; color: var(--white); transition: background-color .15s; }
+  .scrolled .on-hero .topbar { background: var(--hero-top); }
+  .on-hero .topbar :is(.sync-state, .icon-btn, .month-pick button) { color: rgba(255, 255, 255, .92); }
+  .on-hero .topbar #monthLabel { color: var(--white); }
+  .on-hero .topbar :is(.month-pick, .brand-mark) { background: rgba(6, 28, 96, .42); border-color: transparent; }
+  .on-hero .topbar :is(.icon-btn, .month-pick button):active { background: var(--glass-16); }
+  .on-hero .topbar :focus-visible { outline-color: var(--white); }
+  .on-hero .sync-state .dot { background: #5BE39A; }
+  .on-hero .sync-state.pending .dot { background: #FFC861; }
+  .on-hero .sync-state.error .dot { background: var(--bad); box-shadow: 0 0 0 2px var(--white); }
+  .hero, .home-hero { background: none; border-radius: 0; padding: 10px 0 0; }
+  .hero::before { --art-y: var(--safe-t); inset: calc(-1 * (var(--safe-t) + 90px)) -16px 38px; border-radius: 0 0 50% 50% / 0 0 26px 26px; }
+}
+@media (max-width: 420px) {
+  .topbar h1 { font-size: 16px; }
+  .topbar-actions { gap: 1px; }
+}
