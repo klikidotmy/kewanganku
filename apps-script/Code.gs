@@ -429,6 +429,370 @@ function setKey_(key) {
   return true;
 }
 
+/* ===================== Telegram: Belanja and Baki Bank topics =====================
+ * Script Properties, set by pasangTelegram_() (ids are never in this repo):
+ *   TELEGRAM_CHAT_ID, TELEGRAM_THREAD_ID (reminders), TELEGRAM_BELANJA_ID, TELEGRAM_BAKI_ID, TELEGRAM_OWNER_ID
+ * Belanja:   "makan 12.50 tng" or a photo of a receipt becomes a transaction. "batal" removes the last one,
+ *            "batal 123" (or a reply) removes that one, and editing a message corrects it.
+ * Baki Bank: "baki" lists every account; "maybank 1234.50" compares the bank's figure with the app.
+ * Only the owner's messages in that one group are read. A transaction id comes from its message id,
+ * so reading the same message twice never records it twice.
+ */
+const TG_GANTI = [[/touch\s*'?\s*n\s*'?\s*go/g, 'tng'], [/bank islam/g, 'bimb'], [/aeon bank|bank aeon/g, 'aeonbank'], [/bank muamalat|muamalat/g, 'atlas'],
+  [/\bmbb\b/g, 'maybank'], [/\btunai\b/g, 'cash'], [/tiktok ?pay ?later/g, 'tiktokpl'], [/(shopee|s) ?pay ?later/g, 'spay'], [/go ?plus|go\+/g, 'goplus']];
+// First match wins, so the narrow ones come first.
+const TG_KATEGORI = [
+  [/minyak (wangi|rambut)|perfume/, 'cat_shopping'],
+  [/minyak masak|barang (dapur|basah)|sayur|beras|telur|speed ?mart|mydin|lotus|econsave|pasaraya/, 'cat_dapur'],
+  [/pasar malam|makan|sarapan|lunch|dinner|minum|kopi|\bteh\b|nasi|\bmee\b|\bmi\b|roti|burger|kfc|mcd|pizza|ayam|satay|sate|kuih|restoran|kafe|cafe|food ?panda|grab ?food|shopee ?food|tealive|zus|mixue/, 'cat_makan'],
+  [/pasar/, 'cat_dapur'],
+  [/minyak|petrol|petronas|petron|shell|caltex|bhp/, 'cat_minyak'],
+  [/\btoll?\b|parking|parkir|rfid|smart ?tag/, 'cat_tol'],
+  [/servis|service|tayar|bateri|road ?tax|bengkel|cuci kereta|car ?wash/, 'cat_servis'],
+  [/\bgrab\b|teksi|taxi|\bbas\b|\btrain\b|\blrt\b|tambang/, 'cat_grab'],
+  [/pampers|lampin|susu|sekolah|\banak\b/, 'cat_anak'],
+  [/isteri|\bwife\b|\bbini\b/, 'cat_isteri'],
+  [/\bmak\b|\babah\b|\bayah\b/, 'cat_makabah'],
+  [/sedekah|derma|infaq|zakat|kenduri|masjid|surau/, 'cat_sedekah'],
+  [/klinik|ubat|farmasi|pharmacy|hospital|doktor|watson|guardian/, 'cat_sihat'],
+  [/celcom|maxis|\bdigi\b|hotlink|u ?mobile|unifi|prepaid|top ?up|reload|internet|wifi/, 'cat_telco'],
+  [/elektrik|\btnb\b/, 'cat_elektrik'], [/\b(bil|bill) air\b|\bsada\b/, 'cat_air'],
+  [/netflix|spotify|icloud|youtube|langganan|sooka|astro/, 'cat_sub'],
+  [/affiliate|sampel|capcut|canva|\bclaude\b/, 'cat_kosaff'],
+  [/wayang|movie|\bgame\b|steam/, 'cat_hiburan'],
+  [/mr\.? ?diy|eco ?shop|perabot|\bikea\b/, 'cat_rumah'],
+  [/shopee|lazada|tiktok|baju|kasut|seluar|tudung/, 'cat_shopping']
+];
+const TG_MASUK = [[/gaji/, 'cat_gaji'], [/komisen kerja|\bot\b/, 'cat_komisen'], [/shopee/, 'cat_shopee'], [/tiktok|affiliate|komisen/, 'cat_affiliate'],
+  [/review/, 'cat_review'], [/dividen|hibah|untung/, 'cat_dividen'], [/bantuan|\bstr\b/, 'cat_bantuan']];
+
+function tgProp_(k) { return PropertiesService.getScriptProperties().getProperty(k); }
+
+/** Telegram call. Errors never carry the token, because UrlFetchApp puts the whole URL in its messages. */
+function tgApi_(method, payload) {
+  const token = tgProp_('TELEGRAM_BOT_TOKEN');
+  let j;
+  try {
+    const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + method, {
+      method: 'post', contentType: 'application/json', payload: JSON.stringify(payload || {}), muteHttpExceptions: true
+    });
+    j = JSON.parse(res.getContentText() || '{}');
+  } catch (e) {
+    throw new Error('Telegram ' + method + ' tak dapat dihubungi');
+  }
+  if (!j.ok) throw new Error('Telegram ' + method + ': ' + (j.description || 'ralat'));
+  return j.result;
+}
+
+function tgSend_(thread, html, replyTo) {
+  const p = { chat_id: tgProp_('TELEGRAM_CHAT_ID'), message_thread_id: Number(thread), text: html, parse_mode: 'HTML', disable_web_page_preview: true };
+  if (replyTo) p.reply_parameters = { message_id: replyTo, allow_sending_without_reply: true };
+  return tgApi_('sendMessage', p);
+}
+
+/** Every minute (every 10 from midnight to 6am, to stay inside Google's daily limit on trigger time). The sheet is only opened when there is something to do. */
+function bacaTelegram() {
+  const now = new Date();
+  if (Number(Utilities.formatDate(now, TZ, 'H')) < 6 && now.getMinutes() % 10) return;
+  const lock = LockService.getDocumentLock();
+  if (!lock.tryLock(500)) return; // the previous run is still reading a receipt
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const updates = tgApi_('getUpdates', { offset: Number(props.getProperty('TG_OFFSET') || 0), limit: 50, timeout: 0, allowed_updates: ['message', 'edited_message'] });
+    updates.forEach(function (u) {
+      const m = u.message || u.edited_message;
+      const thread = m && String(m.message_thread_id || '');
+      const mine = m && String(m.chat.id) === tgProp_('TELEGRAM_CHAT_ID') && m.from && String(m.from.id) === tgProp_('TELEGRAM_OWNER_ID');
+      try {
+        if (mine && thread === tgProp_('TELEGRAM_BELANJA_ID')) tgBelanja_(m, !!u.edited_message);
+        else if (mine && thread === tgProp_('TELEGRAM_BAKI_ID')) tgBaki_(m);
+      } catch (e) {
+        try { tgSend_(thread, (m.direkod ? '⚠️ Belanja dah direkod, tapi ringkasan gagal: ' : '⚠️ Tak jadi: ') + tgEsc_(String(e && e.message || e).slice(0, 200)), m.message_id); } catch (x) { /* reported nowhere else to go */ }
+      }
+      props.setProperty('TG_OFFSET', String(u.update_id + 1));
+    });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function tgData_() {
+  return { acc: readTab_('Accounts'), cat: readTab_('Categories'), com: readTab_('Commitments'), tx: readTab_('Transactions'),
+    open: (readTab_('Settings').filter(function (r) { return r.key === 'opening_date'; })[0] || {}).value || '' };
+}
+
+function tgBelanja_(m, edited) {
+  const thread = tgProp_('TELEGRAM_BELANJA_ID');
+  const text = String(m.text || m.caption || '').trim();
+  const foto = m.photo ? m.photo[m.photo.length - 1] : (m.document && /^image\//.test(m.document.mime_type || '') ? m.document : null);
+  const batal = text.match(/^(?:batal|padam|undo)\b\s*#?(\d+)?/i);
+  if (batal && !foto) return tgBatal_(m, batal[1]);
+  if (!text && !foto) {
+    if (m.document || m.video) tgSend_(thread, '📎 Belanja terima teks atau gambar resit sahaja. Statement dan video app bank: hantar dalam topik Baki Bank.', m.message_id);
+    return;
+  }
+  const d = tgData_();
+  const rows = foto ? [tgResit_(foto, text, d)] : text.split('\n').map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 15).map(function (s) { return tgParse_(s, d); });
+  const salah = rows.filter(function (r) { return r.tanya; });
+  if (salah.length) {
+    return tgSend_(thread, salah.map(function (r) { return '❓ ' + tgEsc_(r.tanya); }).join('\n') + (edited ? '\nRekod asal mesej ni tak diubah.' : '\nTiada apa direkod.') + ' Edit mesej kau atau taip semula.', m.message_id);
+  }
+  const now = new Date().toISOString();
+  const tx = rows.map(function (r, i) {
+    return { id: 'tx_tg' + m.message_id + (i ? '_' + (i + 1) : ''), date: r.date || Utilities.formatDate(new Date(m.date * 1000), TZ, 'yyyy-MM-dd'), type: r.type, amount: r.amount,
+      account_id: r.account_id, to_account_id: '', category_id: r.category_id, commitment_id: '', note: r.note, source: 'telegram', created_at: now };
+  });
+  const lock = LockService.getScriptLock(); // same lock as the app's own writes
+  lock.waitLock(20000);
+  try {
+    if (edited) tgDelete_(m.message_id);
+    tx.forEach(function (t) { applyOp_({ op: 'upsert', tab: 'Transactions', row: t }); });
+    SpreadsheetApp.flush();
+    m.direkod = true;
+  } finally {
+    lock.releaseLock();
+  }
+  PropertiesService.getScriptProperties().setProperty('TG_LAST', String(m.message_id));
+  const ada = {};
+  tx.forEach(function (t) { ada[t.id] = 1; });
+  d.tx = d.tx.filter(function (t) { return !ada[t.id] && !(edited && tgOf_(t.id, m.message_id)); }).concat(tx);
+  const bal = tgBalances_(d), nama = tgNames_(d);
+  const lines = tx.map(function (t, i) {
+    return (t.type === 'income' ? '💵 ' : '✅ ') + '<b>' + rm_(t.amount) + '</b> · ' + tgEsc_(nama[t.category_id]) + (rows[i].teka ? ' ❓' : '') + ' · ' + tgEsc_(nama[t.account_id]) + (rows[i].biasa ? ' (akaun biasa)' : '')
+      + '\n📝 ' + tgEsc_(t.note) + (t.date !== Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd') ? ' · ' + t.date.split('-').reverse().join('/') : '');
+  });
+  const guna = tx.map(function (t) { return t.account_id; }).filter(function (a, i, x) { return x.indexOf(a) === i; });
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  const hari = d.tx.reduce(function (n, t) { return n + (t.type === 'expense' && String(t.date) === today ? Number(t.amount) || 0 : 0); }, 0);
+  return tgSend_(thread, (edited ? '✏️ Dibetulkan\n' : '') + lines.join('\n') + '\n\n' + guna.map(function (a) { return tgBakiLine_(d, bal, a); }).join('\n')
+    + '\n📅 Belanja hari ni: ' + rm_(hari) + '\n<i>No. ' + m.message_id + ' · silap? balas batal, atau edit mesej kau</i>', m.message_id);
+}
+
+function tgOf_(id, mid) { return id === 'tx_tg' + mid || String(id).indexOf('tx_tg' + mid + '_') === 0; }
+
+/** Removes the rows one message created. Only ever touches ids this bot made. */
+function tgDelete_(mid) {
+  const sh = sheet_('Transactions'), last = sh.getLastRow();
+  if (last < 2) return 0;
+  const ids = sh.getRange(2, 1, last - 1, 1).getValues();
+  let n = 0;
+  for (let i = ids.length - 1; i >= 0; i--) if (tgOf_(String(ids[i][0]), mid)) { sh.deleteRow(i + 2); n++; }
+  return n;
+}
+
+function tgBatal_(m, no) {
+  const r = m.reply_to_message, thread = tgProp_('TELEGRAM_BELANJA_ID');
+  const hit = r && !r.forum_topic_created && String(r.text || '').match(/No\. (\d+)/);
+  const mid = no || (hit && hit[1]) || (r && !r.forum_topic_created && !(r.from && r.from.is_bot) && r.message_id) || tgProp_('TG_LAST');
+  if (!mid) return tgSend_(thread, '❓ Tiada rekod terakhir. Balas "batal" pada mesej belanja tu.', m.message_id);
+  const lock = LockService.getScriptLock();
+  let n = 0;
+  lock.waitLock(20000);
+  try { n = tgDelete_(mid); SpreadsheetApp.flush(); } finally { lock.releaseLock(); }
+  if (String(mid) === tgProp_('TG_LAST')) PropertiesService.getScriptProperties().deleteProperty('TG_LAST');
+  return tgSend_(thread, n ? '🗑 No. ' + mid + ' dibatalkan (' + n + ' rekod).' : '❓ No. ' + mid + ' tiada rekod untuk dibatalkan.', m.message_id);
+}
+
+function tgNorm_(s) { return TG_GANTI.reduce(function (t, g) { return t.replace(g[0], g[1]); }, ' ' + String(s).toLowerCase() + ' '); }
+
+/** One line of text to {type, amount, account_id, category_id, note, date}, or {tanya} when it is not clear enough to record. */
+function tgParse_(line, d) {
+  const kata = '"' + line.slice(0, 40) + '"';
+  let s = tgNorm_(line), date = '';
+  const type = /^\s*(masuk|dapat|\+)/.test(s) ? 'income' : 'expense';
+  s = s.replace(/^\s*(masuk|dapat|\+)\s*/, ' ');
+  const now = new Date(), iso = function (x) { return Utilities.formatDate(x, TZ, 'yyyy-MM-dd'); };
+  if (/\bsemalam\b/.test(s)) { date = iso(new Date(now.getTime() - 864e5)); s = s.replace(/\bsemalam\b/, ' '); }
+  const dm = s.match(/(^|\s)(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?=\s|$)/);
+  if (dm) {
+    const y = dm[4] ? Number(dm[4].length === 2 ? '20' + dm[4] : dm[4]) : Number(iso(now).slice(0, 4));
+    const p2 = function (n) { return ('0' + n).slice(-2); };
+    const mk = function (yy) { return yy + '-' + p2(dm[3]) + '-' + p2(dm[2]); };
+    date = mk(y);
+    if (!dm[4] && date > iso(now)) date = mk(y - 1);
+    const c = new Date(date + 'T12:00:00+08:00');
+    if (isNaN(c) || iso(c) !== date || date > iso(now)) return { tanya: 'Tarikh dalam ' + kata + ' tak betul' };
+    s = s.replace(dm[0], ' ');
+  }
+  const accs = tgAccounts_(d), jumpa = [];
+  Object.keys(accs).forEach(function (w) {
+    const rx = new RegExp('(^|[^a-z0-9])' + w + '(?![a-z0-9])');
+    if (rx.test(s)) { if (jumpa.indexOf(accs[w]) < 0) jumpa.push(accs[w]); s = s.replace(rx, '$1 '); }
+  });
+  if (jumpa.length > 1) return { tanya: kata + ' ada dua akaun. Pindah duit antara akaun: buat dalam app baki.' };
+  let tag = s.match(/#([a-z]+)/), category_id = '';
+  if (tag) {
+    s = s.replace(tag[0], ' ');
+    const c = d.cat.filter(function (c) { return !c.archived && c.kind === type && (c.id === 'cat_' + tag[1] || c.name.toLowerCase().replace(/[^a-z]/g, '').indexOf(tag[1]) === 0); })[0];
+    if (!c) return { tanya: 'Kategori #' + tag[1] + ' tiada' };
+    category_id = c.id;
+  }
+  const duit = [];
+  s.replace(/(\brm\s*)?(^|[^a-z0-9.,])?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)(?![a-z0-9]|[.,]\d)/g, function (all, rm, pre, n, at) {
+    if (rm || pre !== undefined || at === 0) duit.push({ all: all, rm: !!rm, dec: n.indexOf('.') >= 0, n: Number(n.replace(/,/g, '')) });
+    return all;
+  });
+  const pilih = [duit.filter(function (x) { return x.rm; }), duit.filter(function (x) { return x.dec; }), duit].filter(function (x) { return x.length; })[0] || [];
+  if (!pilih.length || !(pilih[0].n > 0)) return { tanya: 'Tak jumpa jumlah dalam ' + kata + '. Contoh: makan 12.50 tng' };
+  if (pilih.length > 1) return { tanya: kata + ' ada lebih satu nombor. Letak RM depan jumlah' };
+  const bersih = function (x) { return x.replace(/\s+/g, ' ').replace(/^[\s\-,.:]+|[\s\-,.:]+$/g, ''); };
+  const note = bersih(s.replace(pilih[0].all, ' ').replace(/\brm\b/g, ' '));
+  const teka = !category_id;
+  const k = category_id ? { id: category_id } : tgCategory_(note, type, d);
+  return { type: type, amount: Math.round(pilih[0].n * 100) / 100, account_id: jumpa[0] || tgBiasa_(d), biasa: !jumpa.length, category_id: k.id, teka: teka && !!k.teka,
+    note: note ? note.charAt(0).toUpperCase() + note.slice(1) : (type === 'income' ? 'Duit masuk' : 'Belanja'), date: date };
+}
+
+/** {word: account id} for spending accounts. "aeon" alone is the shop, so AEON Bank needs both words. */
+function tgAccounts_(d) {
+  const o = {};
+  d.acc.forEach(function (a) {
+    if (a.archived || (a.group !== 'debit' && a.group !== 'credit')) return;
+    const w = String(a.id).replace(/^acc_/, '').replace(/[^a-z0-9]/g, '');
+    if (w) o[w === 'aeon' ? 'aeonbank' : w] = a.id;
+  });
+  return o;
+}
+
+/** The account used most in the last 40 hand-entered expenses. */
+function tgBiasa_(d) {
+  const ok = {}, n = {};
+  d.acc.forEach(function (a) { if (!a.archived && (a.group === 'debit' || a.group === 'credit')) ok[a.id] = 1; });
+  d.tx.filter(function (t) { return t.type === 'expense' && ok[t.account_id] && (t.source === 'manual' || t.source === 'telegram'); })
+    .sort(function (a, b) { return String(b.created_at).localeCompare(String(a.created_at)); }).slice(0, 40).forEach(function (t) { n[t.account_id] = (n[t.account_id] || 0) + 1; });
+  const top = Object.keys(n).sort(function (a, b) { return n[b] - n[a]; })[0];
+  if (!top && !ok.acc_cash) throw new Error('Tulis akaun sekali, contoh: makan 12.50 tng');
+  return top || 'acc_cash';
+}
+
+/** Same note used before wins (so a correction in the app is remembered), then the word list, then Lain-lain. */
+function tgCategory_(note, type, d) {
+  const live = {}, low = String(note).toLowerCase();
+  d.cat.forEach(function (c) { if (!c.archived && c.kind === type) live[c.id] = 1; });
+  const same = low && d.tx.filter(function (t) { return t.type === type && live[t.category_id] && (t.source === 'manual' || t.source === 'telegram') && String(t.note).toLowerCase().trim() === low; })
+    .sort(function (a, b) { return String(b.updated_at || b.created_at).localeCompare(String(a.updated_at || a.created_at)); })[0];
+  if (same) return { id: same.category_id };
+  const hit = (type === 'income' ? TG_MASUK : TG_KATEGORI).filter(function (r) { return live[r[1]] && r[0].test(low); })[0];
+  if (hit) return { id: hit[1] };
+  const lain = type === 'income' ? 'cat_masuklain' : 'cat_lain';
+  return { id: live[lain] ? lain : Object.keys(live)[0], teka: true };
+}
+
+function tgResit_(foto, caption, d) {
+  if (foto.file_size > 10 * 1024 * 1024) return { tanya: 'Gambar lebih 10 MB' };
+  const f = tgApi_('getFile', { file_id: foto.file_id });
+  let blob;
+  try {
+    const res = UrlFetchApp.fetch('https://api.telegram.org/file/bot' + tgProp_('TELEGRAM_BOT_TOKEN') + '/' + f.file_path, { muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) throw new Error();
+    blob = res.getContent();
+  } catch (e) {
+    throw new Error('gambar tak dapat dimuat turun');
+  }
+  const aktif = d.acc.filter(function (a) { return !a.archived && (a.group === 'debit' || a.group === 'credit'); });
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  const r = scan_({ images: [{ mime: foto.mime_type || 'image/jpeg', data: Utilities.base64Encode(blob) }],
+    ctx: { today: today, accounts: aktif, categories: d.cat.filter(function (c) { return !c.archived; }) } });
+  const rows = (r.rows || []).filter(function (x) { return Number(x.amount) > 0; });
+  if (r.kind !== 'receipt' || rows.length !== 1) return { tanya: 'Ini tak nampak macam satu resit. Statement atau app bank: hantar dalam topik Baki Bank' };
+  const x = rows[0], s = tgNorm_(caption), accs = tgAccounts_(d);
+  const tulis = Object.keys(accs).filter(function (w) { return new RegExp('(^|[^a-z0-9])' + w + '(?![a-z0-9])').test(s); }).map(function (w) { return accs[w]; })[0];
+  const baca = aktif.some(function (a) { return a.id === r.account_id; }) ? r.account_id : '';
+  const kat = d.cat.filter(function (c) { return c.id === x.category_id && c.kind === 'expense' && !c.archived; })[0];
+  const lama = Utilities.formatDate(new Date(Date.now() - 60 * 864e5), TZ, 'yyyy-MM-dd');
+  const nota = String(x.merchant || x.text || 'Resit').slice(0, 60);
+  const k = kat ? { id: kat.id, teka: !x.sure } : tgCategory_(nota, 'expense', d);
+  return { type: 'expense', amount: Math.round(Number(x.amount) * 100) / 100, account_id: tulis || baca || tgBiasa_(d), biasa: !tulis && !baca, category_id: k.id, teka: !!k.teka,
+    note: nota + (x.detail ? ' (' + String(x.detail).slice(0, 80) + ')' : ''), date: /^\d{4}-\d{2}-\d{2}$/.test(x.date) && x.date <= today && x.date >= lama ? x.date : '' };
+}
+
+/** Same sums as balances() in app.js: keep the two in step. */
+function tgBalances_(d) {
+  const b = {}, borrowed = {}, loan = {}, num = function (v) { const n = Number(v); return isFinite(n) ? n : 0; };
+  const add = function (id, n) { if (id) b[id] = (b[id] || 0) + n; };
+  d.acc.forEach(function (a) { b[a.id] = num(a.opening_balance); if (a.group === 'borrowed') borrowed[a.id] = 1; });
+  d.com.forEach(function (c) { if ((c.kind || 'expense') === 'expense' && borrowed[c.to_account_id]) loan[c.id] = c.to_account_id; });
+  const open = String(d.open).slice(0, 10);
+  d.tx.forEach(function (t) {
+    if (open && String(t.date) < open) return;
+    const a = num(t.amount);
+    if (t.type === 'income' || t.type === 'adjust') add(t.account_id, a);
+    else if (t.type === 'expense') { add(t.account_id, -a); if (t.commitment_id) add(loan[t.commitment_id], a); }
+    else if (t.type === 'transfer') { add(t.account_id, -a); add(t.to_account_id, a); }
+  });
+  Object.keys(b).forEach(function (k) { b[k] = Math.round(b[k] * 100) / 100; });
+  return b;
+}
+
+function tgNames_(d) {
+  const o = {};
+  d.acc.concat(d.cat).forEach(function (x) { o[x.id] = x.name; });
+  return o;
+}
+
+function tgBakiLine_(d, bal, id) {
+  const a = d.acc.filter(function (x) { return x.id === id; })[0], n = bal[id] || 0;
+  if (a.group === 'credit') return '💳 ' + tgEsc_(a.name) + ': ' + (n > 0 ? 'lebih bayar ' + rm_(n) : 'hutang ' + rm_(-n));
+  return '💰 ' + tgEsc_(a.name) + ': ' + (n < 0 ? '-' : '') + rm_(Math.abs(n));
+}
+
+function tgBaki_(m) {
+  const thread = tgProp_('TELEGRAM_BAKI_ID'), text = String(m.text || '').trim();
+  if (!text) {
+    if (m.photo || m.video || m.document) tgSend_(thread, '📥 Dah terima. Cakap "update baki" dengan Claude, dia baca dan padankan dengan app.', m.message_id);
+    return;
+  }
+  const d = tgData_(), bal = tgBalances_(d), s = tgNorm_(text).replace(/\baeon\b/, 'aeonbank'), accs = tgAccounts_(d);
+  const w = Object.keys(accs).filter(function (w) { return new RegExp('(^|[^a-z0-9])' + w + '(?![a-z0-9])').test(s); });
+  const n = s.match(/(?:^|[^a-z0-9.,])(?:rm\s*)?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)(?![a-z0-9]|[.,]\d)/);
+  if (w.length === 1 && n) {
+    const a = d.acc.filter(function (x) { return x.id === accs[w[0]]; })[0];
+    const bank = Number(n[1].replace(/,/g, '')), app = a.group === 'credit' ? -bal[a.id] : bal[a.id], beza = Math.round((bank - app) * 100) / 100;
+    const tanda = function (v) { return (v < 0 ? '-' : '') + rm_(Math.abs(v)); };
+    return tgSend_(thread, (beza ? '⚠️ ' : '✅ ') + '<b>' + tgEsc_(a.name) + (a.group === 'credit' ? ' (hutang)' : '') + '</b>\nBank: ' + tanda(bank) + '\nApp: ' + tanda(app)
+      + (beza ? '\nBeza: ' + tanda(beza) + '\n<i>Ada transaksi belum direkod. Hantar video app bank, kemudian cakap "update baki" dengan Claude.</i>' : '\nSama tepat.'), m.message_id);
+  }
+  if (w.length === 1) return tgSend_(thread, tgBakiLine_(d, bal, accs[w[0]]), m.message_id);
+  return tgSend_(thread, tgBakiTeks_(d, bal), m.message_id);
+}
+
+function tgBakiTeks_(d, bal) {
+  const urut = d.acc.filter(function (a) { return !a.archived && bal[a.id]; }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+  const kum = function (g) { return urut.filter(function (a) { return a.group === g; }); };
+  const jum = function (x) { return Math.round(x.reduce(function (n, a) { return n + bal[a.id]; }, 0) * 100) / 100; };
+  const baris = function (x) { return x.map(function (a) { return tgBakiLine_(d, bal, a.id); }).join('\n'); };
+  const debit = kum('debit'), kredit = kum('credit'), out = ['🏛 <b>Baki ' + Utilities.formatDate(new Date(), TZ, 'd/M/yyyy') + '</b>'];
+  if (debit.length) out.push(baris(debit) + '\n<b>Jumlah: ' + (jum(debit) < 0 ? '-' : '') + rm_(Math.abs(jum(debit))) + '</b>');
+  if (kredit.length) out.push(baris(kredit) + '\n<b>Jumlah hutang: ' + rm_(Math.max(0, -jum(kredit))) + '</b>');
+  if (out.length === 1) out.push('Semua akaun kosong.');
+  return out.join('\n\n') + '\n\n<i>Ikut rekod app baki., bukan terus dari bank.</i>';
+}
+
+/** Every morning, to the Baki Bank topic. */
+function bakiPagi() {
+  const d = tgData_();
+  tgSend_(tgProp_('TELEGRAM_BAKI_ID'), tgBakiTeks_(d, tgBalances_(d)));
+}
+
+/** Run once, through a small function that passes the ids: { chat, duit, belanja, baki, owner }. Safe to run again. */
+function pasangTelegram_(id) {
+  if (!tgProp_('TELEGRAM_BOT_TOKEN')) throw new Error('TELEGRAM_BOT_TOKEN belum diisi dalam Script Properties');
+  PropertiesService.getScriptProperties().setProperties({ TELEGRAM_CHAT_ID: String(id.chat), TELEGRAM_THREAD_ID: String(id.duit), TELEGRAM_BELANJA_ID: String(id.belanja),
+    TELEGRAM_BAKI_ID: String(id.baki), TELEGRAM_OWNER_ID: String(id.owner) });
+  // Start from now: old messages from every group are waiting in the queue.
+  const last = tgApi_('getUpdates', { offset: -1, limit: 1, timeout: 0 })[0];
+  if (last) PropertiesService.getScriptProperties().setProperty('TG_OFFSET', String(last.update_id + 1));
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (['bacaTelegram', 'bakiPagi'].indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('bacaTelegram').timeBased().everyMinutes(1).create();
+  ScriptApp.newTrigger('bakiPagi').timeBased().everyDays(1).atHour(8).inTimezone(TZ).create();
+  sendTelegram_('✅ <b>baki.</b> dah sambung. Bil, budget dan reminder kewangan masuk topik ni.');
+  tgSend_(id.belanja, '✅ Belanja dah hidup. Cuba taip: <b>makan 12.50 tng</b>');
+  bakiPagi();
+  Logger.log('Siap. Tengok tiga topik dalam group Telegram.');
+}
+
 /* ===================== Cukai: content expenses and their receipts =====================
  * Uses the "Belanja Content" tab: Tarikh, Perkara, Kategori, Jenis, Jumlah, % Guna Bisnes, Anggaran Boleh Tolak (formula),
  * Akaun Bayar, Resit / Link, ID Transaksi, Nota. A row is matched to a transaction by ID Transaksi.

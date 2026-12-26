@@ -50,6 +50,23 @@ Apps Script boleh hantar reminder ke Telegram sendiri, walaupun app dan komputer
 
 Token bot tak pernah masuk repo ni atau app.
 
+### Belanja dan Baki Bank (pilihan)
+
+Bot yang sama boleh baca dua topik dalam group peribadi: **Belanja** dan **Baki Bank**. Bot mesti admin dalam group itu, dan hanya mesej tuan punya dibaca.
+
+- Belanja: taip `makan 12.50 tng`, `semalam tol 8.60`, `masuk 500 gaji maybank`, atau hantar gambar resit. Bot rekod dalam tab Transactions (`source` = `telegram`) dan balas baki terkini. Edit mesej untuk betulkan, balas `batal` untuk buang. Tanpa nama akaun, bot guna akaun yang paling kerap dipakai.
+- Baki Bank: baki semua akaun setiap pagi pukul 8. Taip `baki` untuk tengok sekarang, atau `maybank 1234.50` untuk banding angka bank dengan app. Angka ikut rekod app, bukan terus dari bank.
+
+Pasang: buat fungsi kecil di hujung projek Apps Script (jangan dalam repo) dan run sekali:
+
+```js
+function pasangHQ() { pasangTelegram_({ chat: '-100...', duit: 0, belanja: 0, baki: 0, owner: 0 }); }
+```
+
+`chat` = ID group, `duit` / `belanja` / `baki` = ID topik, `owner` = ID Telegram kau. Tak perlu deploy version baru. Bot dibaca melalui `getUpdates`, jadi jangan guna webhook atau skrip lain yang panggil `getUpdates` untuk bot yang sama. Balasan ambil masa sehingga seminit (sehingga 10 minit antara 12 malam dan 6 pagi).
+
+Ujian: `node apps-script/telegram.test.js`
+
 ## Struktur Sheet
 
 | Tab | Isi |
